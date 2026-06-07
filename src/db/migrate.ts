@@ -2,7 +2,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { db, pool } from './index.js';
 import { logger } from '../lib/logger.js';
 
-async function runMigrations() {
+async function runMigrations(): Promise<void> {
   logger.info('Running database migrations...');
   try {
     await migrate(db, { migrationsFolder: './drizzle' });
