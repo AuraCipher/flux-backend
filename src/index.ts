@@ -29,6 +29,6 @@ const isDirectExecution =
 if (isDirectExecution) {
   const app = createApp();
   app.listen(config.port, () => {
-    logger.info(`QuickChat backend listening on port ${config.port}`);
+    logger.info(`Flux backend listening on port ${config.port}`);
   });
 }
