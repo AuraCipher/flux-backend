@@ -6,11 +6,17 @@ import { AppError } from '../../src/types/errors.js';
 
 function createAppWithError() {
   const app = express();
-  app.get('/app-error', () => { throw new AppError('Custom error', 400, 'CUSTOM_ERROR'); });
-  app.get('/server-error', () => { throw new Error('Unexpected'); });
+  app.get('/app-error', () => {
+    throw new AppError('Custom error', 400, 'CUSTOM_ERROR');
+  });
+  app.get('/server-error', () => {
+    throw new Error('Unexpected');
+  });
   app.get('/zod-error', () => {
     const { ZodError } = require('zod');
-    throw new ZodError([{ path: ['email'], message: 'Invalid email', code: 'invalid_string' }]);
+    throw new ZodError([
+      { path: ['email'], message: 'Invalid email', code: 'invalid_string' },
+    ]);
   });
   app.use(errorHandler);
   return app;
