@@ -4,9 +4,13 @@ interface RateLimiterOptions {
   windowMs?: number;
   max?: number;
   message?: string;
+  skip?: boolean;
 }
 
 export function createRateLimiter(opts: RateLimiterOptions = {}) {
+  if (opts.skip) {
+    return (_req: any, _res: any, next: any) => next();
+  }
   return rateLimit({
     windowMs: opts.windowMs ?? 15 * 60 * 1000, // default 15 min
     max: opts.max ?? 20,

@@ -1,0 +1,120 @@
+import { Router } from 'express';
+import { db } from '../db/index.js';
+import { users, emailVerifications, sessions } from '../db/schema/index.js';
+import { eq, or } from 'drizzle-orm';
+import { cryptoService } from '../services/crypto.service.js';
+import { createRateLimiter } from '../middleware/rate-limiter.js';
+import { validate } from '../middleware/validate.js';
+import { signupSchema } from '../validators/auth.validator.js';
+
+const router = Router();
+
+const signupLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Too many attempts, please try again in 15 minutes',
+  skip: process.env.NODE_ENV === 'test',
+});
+
+router.post(
+  '/signup',
+  signupLimiter,
+  validate(signupSchema),
+  async (req, res, next) => {
+    try {
+      const { email, username, password, displayName } = req.body;
+
+      // Check duplicate email or username
+      const existing = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(or(eq(users.email, email), eq(users.username, username)))
+        .limit(1);
+
+      if (existing.length > 0) {
+        const existingUser = await db
+          .select({ email: users.email, username: users.username })
+          .from(users)
+          .where(or(eq(users.email, email), eq(users.username, username)))
+          .limit(1);
+
+        const conflictField =
+          existingUser[0].email === email ? 'email' : 'username';
+        res.status(409).json({
+          success: false,
+          error: `A user with this ${conflictField} already exists`,
+          code: 'CONFLICT',
+          field: conflictField,
+        });
+        return;
+      }
+
+      // Hash password
+      const passwordHash = await cryptoService.hashPassword(password);
+
+      // Insert user
+      const [user] = await db
+        .insert(users)
+        .values({
+          email,
+          username,
+          passwordHash,
+          displayName: displayName || username,
+        })
+        .returning({
+          id: users.id,
+          email: users.email,
+          username: users.username,
+          displayName: users.displayName,
+          isVerified: users.isVerified,
+          createdAt: users.createdAt,
+        });
+
+      // Create email verification token (24h expiry)
+      const verificationToken = cryptoService.generateRandomToken();
+      await db.insert(emailVerifications).values({
+        userId: user.id,
+        token: verificationToken,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
+
+      // Generate JWT pair
+      const accessToken = cryptoService.generateAccessToken({
+        userId: user.id,
+      });
+      const refreshToken = cryptoService.generateRefreshToken({
+        userId: user.id,
+      });
+
+      // Create session
+      await db.insert(sessions).values({
+        userId: user.id,
+        refreshToken,
+        userAgent: req.headers['user-agent']?.slice(0, 500),
+        ipAddress: req.ip,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      });
+
+      // Return success
+      res.status(201).json({
+        success: true,
+        data: {
+          user: {
+            id: user.id,
+            email: user.email,
+            username: user.username,
+            displayName: user.displayName,
+            isEmailVerified: user.isVerified,
+            createdAt: user.createdAt,
+          },
+          accessToken,
+          refreshToken,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+export default router;
