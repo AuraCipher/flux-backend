@@ -1,3 +1,4 @@
+import { Request, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 
 interface RateLimiterOptions {
@@ -9,7 +10,7 @@ interface RateLimiterOptions {
 
 export function createRateLimiter(opts: RateLimiterOptions = {}) {
   if (opts.skip) {
-    return (_req: any, _res: any, next: any) => next();
+    return (_req: Request, _res: Response, next: NextFunction) => next();
   }
   return rateLimit({
     windowMs: opts.windowMs ?? 15 * 60 * 1000, // default 15 min
