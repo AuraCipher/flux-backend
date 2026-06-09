@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { config } from './config/index.js';
 import { logger } from './lib/logger.js';
@@ -19,6 +20,7 @@ export function createApp(): express.Application {
   );
   app.use(pinoHttp({ logger }));
   app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
 
   registerRoutes(app);
 

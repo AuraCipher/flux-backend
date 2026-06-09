@@ -1,5 +1,6 @@
 export interface TokenPayload {
   userId: string;
+  jti?: string;
 }
 
 export class JwtError extends Error {
