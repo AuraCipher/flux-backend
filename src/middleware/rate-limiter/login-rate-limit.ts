@@ -45,3 +45,8 @@ export function loginRateLimit(
 
   next();
 }
+
+/** Reset all rate limit entries — useful in tests */
+export function resetLoginRateLimit(): void {
+  attempts.clear();
+}

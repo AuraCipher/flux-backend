@@ -27,13 +27,16 @@ router.post(
 
       res.cookie('refreshToken', result.refreshToken, COOKIE_OPTIONS);
 
-      res.json({
-        success: true,
-        data: {
-          accessToken: result.accessToken,
-          user: result.user,
-        },
-      });
+      const data: Record<string, unknown> = {
+        accessToken: result.accessToken,
+        user: result.user,
+      };
+
+      if (result.requiresRecovery) {
+        data.requiresRecovery = true;
+      }
+
+      res.json({ success: true, data });
     } catch (err) {
       next(err);
     }

@@ -1,31 +1,58 @@
 import express from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { config } from './config/index.js';
+import { securityConfig } from './config/security.js';
 import { logger } from './lib/logger.js';
 import { validateEnv } from './lib/env-validator.js';
 import { registerRoutes } from './routes/index.js';
-import { errorHandler, notFoundHandler } from './middleware/index.js';
+import { notFoundHandler } from './middleware/error/index.js';
+import { createSecurityHeaders } from './middleware/security/security-headers.js';
+import { globalRateLimit } from './middleware/rate-limiter/rate-limit-global.js';
+import { bodyLimit } from './middleware/validation/body-limit.js';
+import { auditLoggerMiddleware } from './middleware/audit/audit-logger.js';
+import { errorSanitizer } from './middleware/error/error-sanitizer.js';
 
 export function createApp(): express.Application {
   const app = express();
 
-  app.use(helmet());
+  // 1. Security headers FIRST
+  app.use(createSecurityHeaders());
+
+  // 2. CORS
   app.use(
     cors({
-      origin: config.nodeEnv === 'production' ? process.env.CORS_ORIGIN : '*',
+      origin: config.nodeEnv === 'production' ? securityConfig.corsOrigins : '*',
+      credentials: true,
+      maxAge: securityConfig.corsMaxAge,
     }),
   );
+
+  // 3. Global rate limiter (skips /health)
+  app.use(globalRateLimit);
+
+  // 4. Request logging
   app.use(pinoHttp({ logger }));
-  app.use(express.json({ limit: '1mb' }));
+
+  // 5. Body limits
+  app.use(bodyLimit);
+  app.use(express.json({ limit: securityConfig.maxBodySize }));
+
+  // 6. Cookie parser
   app.use(cookieParser());
 
+  // 7. Audit logger (response interceptor for auth routes)
+  app.use(auditLoggerMiddleware);
+
+  // 8. Routes
   registerRoutes(app);
 
+  // 9. 404 handler
   app.use(notFoundHandler);
-  app.use(errorHandler);
+
+  // 10. Error sanitizer (last — strips stacks in prod, adds errorId)
+  app.use(errorSanitizer);
 
   return app;
 }
