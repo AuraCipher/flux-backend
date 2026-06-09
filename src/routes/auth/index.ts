@@ -1,6 +1,10 @@
 import { Router } from 'express';
-import authRoutes from '../auth.routes.js';
+import signupRouter from './signup.routes.js';
+import verificationRouter from './verification.routes.js';
 
 const router = Router();
-router.use(authRoutes);
+
+router.use(signupRouter);
+router.use(verificationRouter);
+
 export default router;

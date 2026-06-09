@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import supertest from 'supertest';
 import express from 'express';
-import { authenticate, optionalAuth } from '../../src/middleware/auth.js';
+import { authenticate, optionalAuth } from '../../src/middleware/auth/index.js';
 import { CryptoService } from '../../src/services/crypto.service.js';
 
 const crypto = new CryptoService();

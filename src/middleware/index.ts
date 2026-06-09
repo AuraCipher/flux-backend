@@ -1,10 +1,9 @@
-export { errorHandler } from './error-handler.js';
-export { notFoundHandler } from './not-found.js';
-export { authenticate, optionalAuth } from './auth.js';
+export { errorHandler, notFoundHandler } from './error/index.js';
+export { authenticate, optionalAuth } from './auth/index.js';
 export {
   createRateLimiter,
   strictLimiter,
   standardLimiter,
   generousLimiter,
-} from './rate-limiter.js';
-export { validate } from './validate.js';
+} from './rate-limiter/index.js';
+export { validate } from './validation/index.js';

@@ -3,7 +3,7 @@ import {
   verificationEmailHtml,
   passwordResetEmailHtml,
   welcomeEmailHtml,
-} from '../../../src/emails/templates.js';
+} from '../../../src/emails/templates/index.js';
 
 const options = { frontendUrl: 'http://localhost:5173' };
 
@@ -33,9 +33,28 @@ describe('Email templates', () => {
       expect(html).toContain('Flux');
     });
 
-    it('should not contain <style> tags (inline only)', () => {
+    it('should contain responsive @media queries for mobile', () => {
       const html = verificationEmailHtml('token', options);
-      expect(html).not.toMatch(/<style[^>]*>/);
+      expect(html).toContain('@media only screen');
+      expect(html).toContain('max-width: 600px');
+      expect(html).toContain('.email-button');
+    });
+
+    it('should have fluid container with max-width constraint', () => {
+      const html = verificationEmailHtml('token', options);
+      expect(html).toContain('max-width:600px');
+      expect(html).toMatch(/width="?100%"?/);
+    });
+
+    it('should prevent iOS auto-zoom on mobile', () => {
+      const html = verificationEmailHtml('token', options);
+      expect(html).toContain('-webkit-text-size-adjust:100%');
+    });
+
+    it('should have touch-friendly button sizing', () => {
+      const html = verificationEmailHtml('token', options);
+      expect(html).toContain('padding:14px');
+      expect(html).toContain('font-size:16px');
     });
   });
 
@@ -76,6 +95,41 @@ describe('Email templates', () => {
 
     [verification, reset, welcome].forEach((html) => {
       expect(html.trim().startsWith('<!DOCTYPE html>')).toBe(true);
+    });
+  });
+
+  it('all templates should include responsive @media queries', () => {
+    const verification = verificationEmailHtml('tok', options);
+    const reset = passwordResetEmailHtml('tok', options);
+    const welcome = welcomeEmailHtml('user', options);
+
+    [verification, reset, welcome].forEach((html) => {
+      expect(html).toContain('@media only screen');
+      expect(html).toContain('max-width: 600px');
+      expect(html).toMatch(/width="?100%"?/);
+      expect(html).toContain('-webkit-text-size-adjust:100%');
+    });
+  });
+
+  it('all templates should have iOS viewport meta tag', () => {
+    const verification = verificationEmailHtml('tok', options);
+    const reset = passwordResetEmailHtml('tok', options);
+    const welcome = welcomeEmailHtml('user', options);
+
+    [verification, reset, welcome].forEach((html) => {
+      expect(html).toContain('x-apple-disable-message-reformatting');
+      expect(html).toContain('viewport');
+    });
+  });
+
+  it('all templates should have MSO conditional wrapping for Outlook', () => {
+    const verification = verificationEmailHtml('tok', options);
+    const reset = passwordResetEmailHtml('tok', options);
+    const welcome = welcomeEmailHtml('user', options);
+
+    [verification, reset, welcome].forEach((html) => {
+      expect(html).toContain('<!--[if mso]>');
+      expect(html).toContain('<![endif]-->');
     });
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import supertest from 'supertest';
 import express from 'express';
-import { errorHandler } from '../../src/middleware/error-handler.js';
+import { errorHandler } from '../../src/middleware/error/index.js';
 import { AppError } from '../../src/types/errors.js';
 
 function createAppWithError() {

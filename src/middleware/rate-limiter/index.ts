@@ -13,7 +13,7 @@ export function createRateLimiter(opts: RateLimiterOptions = {}) {
     return (_req: Request, _res: Response, next: NextFunction) => next();
   }
   return rateLimit({
-    windowMs: opts.windowMs ?? 15 * 60 * 1000, // default 15 min
+    windowMs: opts.windowMs ?? 15 * 60 * 1000,
     max: opts.max ?? 20,
     standardHeaders: true,
     legacyHeaders: false,

@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { cryptoService } from '../services/crypto.service.js';
-import { JwtError } from '../types/auth.js';
+import { cryptoService } from '../../services/crypto.service.js';
+import { JwtError } from '../../types/auth.js';
 
 export function authenticate(
   req: Request,
@@ -9,13 +9,11 @@ export function authenticate(
 ): void {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res
-      .status(401)
-      .json({
-        success: false,
-        error: 'Missing or invalid authorization header',
-        code: 'TOKEN_MISSING',
-      });
+    res.status(401).json({
+      success: false,
+      error: 'Missing or invalid authorization header',
+      code: 'TOKEN_MISSING',
+    });
     return;
   }
 

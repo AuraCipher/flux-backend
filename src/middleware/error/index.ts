@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
-import { AppError } from '../types/errors.js';
-import { logger } from '../lib/logger.js';
+import { AppError } from '../../types/errors.js';
+import { logger } from '../../lib/logger.js';
 
 export function errorHandler(
   err: Error,
@@ -37,5 +37,13 @@ export function errorHandler(
     success: false,
     error: 'Internal server error',
     code: 'INTERNAL_ERROR',
+  });
+}
+
+export function notFoundHandler(_req: Request, res: Response): void {
+  res.status(404).json({
+    success: false,
+    error: `Route not found: ${_req.method} ${_req.originalUrl}`,
+    code: 'NOT_FOUND',
   });
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import supertest from 'supertest';
 import express from 'express';
-import { createRateLimiter } from '../../src/middleware/rate-limiter.js';
+import { createRateLimiter } from '../../src/middleware/rate-limiter/index.js';
 
 function createRateLimitApp() {
   const app = express();

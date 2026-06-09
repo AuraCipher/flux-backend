@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import supertest from 'supertest';
 import express from 'express';
 import { z } from 'zod';
-import { validate } from '../../src/middleware/validate.js';
+import { validate } from '../../src/middleware/validation/index.js';
 
 const schema = z.object({
   email: z.string().email(),
