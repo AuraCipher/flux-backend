@@ -14,4 +14,5 @@ export const config = {
   smtpPass: process.env.SMTP_PASS || '',
   smtpFrom: process.env.SMTP_FROM || 'noreply@quickchat.app',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
+  verificationUrl: process.env.VERIFICATION_URL || '',
 };

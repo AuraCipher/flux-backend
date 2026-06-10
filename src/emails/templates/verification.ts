@@ -4,7 +4,8 @@ export function verificationEmailHtml(
   token: string,
   options: TemplateOptions,
 ): string {
-  const verificationUrl = `${options.frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
+  const baseUrl = options.verificationUrl || options.frontendUrl;
+  const verificationUrl = `${baseUrl}/verify?token=${encodeURIComponent(token)}`;
 
   return `<!DOCTYPE html>
 <html lang="en">

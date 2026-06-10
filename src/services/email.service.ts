@@ -124,6 +124,7 @@ export class EmailService {
   ): Promise<SendResult> {
     const html = verificationEmailHtml(token, {
       frontendUrl: this.frontendUrl,
+      verificationUrl: config.verificationUrl || undefined,
     });
     return this.sendMail(to, 'Verify your Flux email', html);
   }

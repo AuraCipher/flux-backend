@@ -11,7 +11,7 @@ describe('Email templates', () => {
   describe('verificationEmailHtml', () => {
     it('should include the verification token in the URL', () => {
       const html = verificationEmailHtml('abc123token', options);
-      expect(html).toContain('/verify-email?token=abc123token');
+      expect(html).toContain('/verify?token=abc123token');
       expect(html).toContain('Verify Email');
     });
 
@@ -21,6 +21,7 @@ describe('Email templates', () => {
         options,
       );
       expect(html).toContain('token%2Bwith%2Fspecial%3Fchars');
+      expect(html).toContain('/verify?token=');
     });
 
     it('should mention 24 hour expiry', () => {
