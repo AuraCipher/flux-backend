@@ -46,7 +46,7 @@ router.post(
 // POST /auth/refresh
 router.post('/refresh', async (req, res, next) => {
   try {
-    const token = req.cookies?.refreshToken;
+    const token = req.body?.refreshToken || req.cookies?.refreshToken;
     if (!token) {
       res.status(401).json({
         success: false,
@@ -72,7 +72,7 @@ router.post('/refresh', async (req, res, next) => {
 // POST /auth/logout
 router.post('/logout', async (req, res, next) => {
   try {
-    const token = req.cookies?.refreshToken;
+    const token = req.body?.refreshToken || req.cookies?.refreshToken;
     if (token) {
       await logoutUser(token);
     }

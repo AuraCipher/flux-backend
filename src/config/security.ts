@@ -29,7 +29,7 @@ export const securityConfig = {
     objectSrc: ["'none'"],
     frameAncestors: ["'none'"],
     formAction: ["'self'"],
-  },
+  } as Record<string, string[]>,
 
   // Audit
   auditLogEnabled: process.env.AUDIT_LOG_ENABLED !== 'false',

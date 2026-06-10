@@ -25,7 +25,7 @@ router.post(
   validate(verifyEmailSchema),
   async (req, res, next) => {
     try {
-      const { token } = req.body;
+      const { token, password } = req.body;
 
       // Look up the verification token
       const [verification] = await db
@@ -64,6 +64,38 @@ router.post(
           code: 'TOKEN_EXPIRED',
         });
         return;
+      }
+
+      // If password was provided (from web page), verify it
+      if (password) {
+        const user = await db
+          .select()
+          .from(users)
+          .where(eq(users.id, verification.userId))
+          .limit(1)
+          .then((rows) => rows[0]);
+
+        if (!user) {
+          res.status(400).json({
+            success: false,
+            error: 'User not found',
+            code: 'USER_NOT_FOUND',
+          });
+          return;
+        }
+
+        const valid = await cryptoService.verifyPassword(
+          password,
+          user.passwordHash,
+        );
+        if (!valid) {
+          res.status(403).json({
+            success: false,
+            error: 'Incorrect password',
+            code: 'INVALID_PASSWORD',
+          });
+          return;
+        }
       }
 
       // Execute in transaction — mark token used + verify user

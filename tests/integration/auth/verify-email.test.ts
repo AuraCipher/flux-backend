@@ -4,12 +4,16 @@ import { createApp } from '../../../src/index.js';
 import { db } from '../../../src/db/index.js';
 import { users, emailVerifications } from '../../../src/db/schema/index.js';
 import { eq, sql } from 'drizzle-orm';
+import { cryptoService } from '../../../src/services/crypto.service.js';
 import type { Express } from 'express';
 
 let app: Express;
+let passwordHash: string;
+const TEST_PASSWORD = 'Password123!';
 
 beforeAll(async () => {
   app = createApp();
+  passwordHash = await cryptoService.hashPassword(TEST_PASSWORD);
 });
 
 beforeEach(async () => {
@@ -24,7 +28,7 @@ async function createUnverifiedUser() {
     .values({
       email: 'unverified@flux.test',
       username: 'unverified',
-      passwordHash: '$2b$12$mockhash',
+      passwordHash,
       isVerified: false,
     })
     .returning();
@@ -129,5 +133,38 @@ describe('POST /auth/verify-email', () => {
       .limit(1);
 
     expect(verifiedUser.isVerified).toBe(true);
+  });
+
+  it('should verify with correct password', async () => {
+    const { token } = await createUnverifiedUser();
+
+    const res = await supertest(app)
+      .post('/auth/verify-email')
+      .send({ token, password: TEST_PASSWORD });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+  });
+
+  it('should reject verify with wrong password', async () => {
+    const { token } = await createUnverifiedUser();
+
+    const res = await supertest(app)
+      .post('/auth/verify-email')
+      .send({ token, password: 'WrongPassword1!' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('INVALID_PASSWORD');
+  });
+
+  it('should verify without password (backward compat)', async () => {
+    const { token } = await createUnverifiedUser();
+
+    const res = await supertest(app)
+      .post('/auth/verify-email')
+      .send({ token });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
   });
 });

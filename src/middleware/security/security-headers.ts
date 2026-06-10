@@ -3,7 +3,7 @@ import { securityConfig } from '../../config/security.js';
 import { config } from '../../config/index.js';
 
 export function createSecurityHeaders() {
-  const directives: Record<string, (string | boolean)[]> = {
+  const directives: Record<string, string[]> = {
     ...securityConfig.cspDirectives,
   };
 
@@ -25,10 +25,8 @@ export function createSecurityHeaders() {
           }
         : false,
 
-    contentTypeOptions: { nosniff: true },
-    frameguard: { action: 'deny' },
+    xFrameOptions: { action: 'deny' },
     hidePoweredBy: true,
-    xssFilter: false,
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   });
 }

@@ -200,6 +200,53 @@ describe('POST /auth/refresh', () => {
 
     expect(res.status).toBe(401);
   });
+
+  it('should accept refresh token from request body', async () => {
+    await createVerifiedUser();
+
+    const loginRes = await supertest(app)
+      .post('/auth/login')
+      .send({ login: 'verified@flux.test', password: TEST_PASSWORD });
+
+    // Extract refresh token from Set-Cookie header
+    const rawCookie = extractRefreshCookie(loginRes);
+    const refreshToken = rawCookie.replace('refreshToken=', '');
+
+    // Send token in body instead of cookie
+    const res = await supertest(app)
+      .post('/auth/refresh')
+      .send({ refreshToken });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.accessToken).toBeTruthy();
+  });
+
+  it('should accept logout token from request body', async () => {
+    await createVerifiedUser();
+
+    const loginRes = await supertest(app)
+      .post('/auth/login')
+      .send({ login: 'verified@flux.test', password: TEST_PASSWORD });
+
+    const rawCookie = extractRefreshCookie(loginRes);
+    const refreshToken = rawCookie.replace('refreshToken=', '');
+
+    // Logout with body token
+    const logoutRes = await supertest(app)
+      .post('/auth/logout')
+      .send({ refreshToken });
+
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.body.success).toBe(true);
+
+    // Refresh with same token should now fail
+    const refreshRes = await supertest(app)
+      .post('/auth/refresh')
+      .send({ refreshToken });
+
+    expect(refreshRes.status).toBe(401);
+  });
 });
 
 describe('POST /auth/logout', () => {

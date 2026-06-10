@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const verifyEmailSchema = z.object({
   token: z.string().min(1, 'Verification token is required'),
+  password: z.string().max(128).optional(),
 });
 
 export const resendVerificationSchema = z.object({
