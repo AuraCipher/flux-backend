@@ -5,6 +5,7 @@ import { eq, or } from 'drizzle-orm';
 import { cryptoService } from '../../services/crypto.service.js';
 import { emailService } from '../../services/email.service.js';
 import { logger } from '../../lib/logger.js';
+import { isDisposableEmail } from '../../utils/disposable-email.js';
 import { createRateLimiter } from '../../middleware/rate-limiter/index.js';
 import { validate } from '../../middleware/validation/index.js';
 import { signupSchema } from '../../validators/auth.validator.js';
@@ -25,6 +26,16 @@ router.post(
   async (req, res, next) => {
     try {
       const { email, username, password, displayName } = req.body;
+
+      // Check for disposable/temporary email addresses
+      if (isDisposableEmail(email)) {
+        res.status(400).json({
+          success: false,
+          error: 'Temporary email addresses are not allowed',
+          code: 'DISPOSABLE_EMAIL',
+        });
+        return;
+      }
 
       // Check duplicate email or username (single query)
       const existing = await db
