@@ -29,6 +29,7 @@ router.post(
 
       const data: Record<string, unknown> = {
         accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
         user: result.user,
       };
 
@@ -62,7 +63,10 @@ router.post('/refresh', async (req, res, next) => {
 
     res.json({
       success: true,
-      data: { accessToken: result.accessToken },
+      data: {
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+      },
     });
   } catch (err) {
     next(err);
