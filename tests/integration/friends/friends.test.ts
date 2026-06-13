@@ -227,3 +227,101 @@ describe('POST /api/friends/unblock', () => {
     expect(res.body.code).toBe('NOT_BLOCKED');
   });
 });
+
+// ─── EDGE CASES ───
+describe('friend list edge cases', () => {
+  it('should return 401 when listing friends without auth', async () => {
+    const res = await supertest(app).get('/api/friends');
+    expect(res.status).toBe(401);
+  });
+
+  it('should reject block with missing userId', async () => {
+    const res = await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userA.token))
+      .send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('should block same user twice idempotently', async () => {
+    await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+
+    const res = await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+    expect(res.status).toBe(201);
+  });
+
+  it('should unfriend and remove from both sides', async () => {
+    await makeFriends(userA.token, userA.id, userB.token, userB.id);
+
+    const listA = await supertest(app)
+      .get('/api/friends')
+      .set(auth(userA.token));
+    await supertest(app)
+      .delete(`/api/friends/${listA.body.data[0].id}`)
+      .set(auth(userA.token));
+
+    const afterA = await supertest(app)
+      .get('/api/friends')
+      .set(auth(userA.token));
+    const afterB = await supertest(app)
+      .get('/api/friends')
+      .set(auth(userB.token));
+    expect(afterA.body.data).toHaveLength(0);
+    expect(afterB.body.data).toHaveLength(0);
+  });
+
+  it('should reject block without auth', async () => {
+    const res = await supertest(app)
+      .post('/api/friends/block')
+      .send({ userId: userB.id });
+    expect(res.status).toBe(401);
+  });
+
+  it('should reject unblock without auth', async () => {
+    const res = await supertest(app)
+      .post('/api/friends/unblock')
+      .send({ userId: userB.id });
+    expect(res.status).toBe(401);
+  });
+
+  it('blocking removes pending requests between the two', async () => {
+    // First make them friends then unfriend to get a clean state
+    await makeFriends(userA.token, userA.id, userB.token, userB.id);
+    const listA = await supertest(app)
+      .get('/api/friends')
+      .set(auth(userA.token));
+    await supertest(app)
+      .delete(`/api/friends/${listA.body.data[0].id}`)
+      .set(auth(userA.token));
+
+    // Send new pending request
+    await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+
+    // Block — should delete the pending request
+    await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+
+    const pending = await supertest(app)
+      .get('/api/friends/requests/pending')
+      .set(auth(userB.token));
+    expect(pending.body.data).toHaveLength(0);
+  });
+
+  it('should return 404 when unfriending non-existent id', async () => {
+    const res = await supertest(app)
+      .delete('/api/friends/00000000-0000-0000-0000-000000000000')
+      .set(auth(userA.token));
+    expect(res.status).toBe(404);
+  });
+});

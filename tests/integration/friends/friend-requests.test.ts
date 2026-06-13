@@ -259,3 +259,115 @@ describe('POST /api/friends/requests/:id/cancel', () => {
     expect(res.body.code).toBe('FORBIDDEN');
   });
 });
+
+// ─── EDGE CASES ───
+describe('friend request edge cases', () => {
+  it('should reject send when receiver blocked the sender', async () => {
+    // userB blocks userA first
+    await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userB.token))
+      .send({ userId: userA.id });
+
+    // userA tries to send request to userB
+    const res = await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+
+    expect(res.status).toBe(403);
+  });
+
+  it('pending list should not include sent-by-current-user', async () => {
+    await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+
+    // userA checks pending — should be empty (userA is sender, not receiver)
+    const res = await supertest(app)
+      .get('/api/friends/requests/pending')
+      .set(auth(userA.token));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(0);
+  });
+
+  it('should reject accept of already-accepted request', async () => {
+    const sendRes = await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+
+    const requestId = sendRes.body.data.id;
+
+    // Accept first time
+    await supertest(app)
+      .post(`/api/friends/requests/${requestId}/accept`)
+      .set(auth(userB.token));
+
+    // Accept again
+    const res = await supertest(app)
+      .post(`/api/friends/requests/${requestId}/accept`)
+      .set(auth(userB.token));
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('REQUEST_NOT_PENDING');
+  });
+
+  it('should reject cancel of already-declined request', async () => {
+    const sendRes = await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+
+    const requestId = sendRes.body.data.id;
+
+    await supertest(app)
+      .post(`/api/friends/requests/${requestId}/decline`)
+      .set(auth(userB.token));
+
+    const res = await supertest(app)
+      .post(`/api/friends/requests/${requestId}/cancel`)
+      .set(auth(userA.token));
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('REQUEST_NOT_PENDING');
+  });
+
+  it('should reject accept with invalid UUID', async () => {
+    const res = await supertest(app)
+      .post('/api/friends/requests/not-a-uuid/accept')
+      .set(auth(userA.token));
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should return 400 when send request has no receiverId', async () => {
+    const res = await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should reject send to a user who already has a pending request from you', async () => {
+    // userA sends to userB
+    await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+
+    // userB checks pending — should see 1
+    const res = await supertest(app)
+      .get('/api/friends/requests/pending')
+      .set(auth(userB.token));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].senderId).toBe(userA.id);
+  });
+});

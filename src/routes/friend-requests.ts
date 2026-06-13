@@ -88,7 +88,12 @@ router.post(
 
       // Check for existing pending request in either direction
       const [existingRequest] = await db
-        .select({ id: friendRequests.id, status: friendRequests.status })
+        .select({
+          id: friendRequests.id,
+          status: friendRequests.status,
+          senderId: friendRequests.senderId,
+          receiverId: friendRequests.receiverId,
+        })
         .from(friendRequests)
         .where(
           or(
@@ -105,6 +110,16 @@ router.post(
         .limit(1);
 
       if (existingRequest) {
+        // Blocked by receiver — cannot send request
+        if (existingRequest.status === 'blocked' && existingRequest.senderId === receiverId) {
+          res.status(403).json({
+            success: false,
+            error: 'You cannot send a request to this user',
+            code: 'BLOCKED_BY_USER',
+          });
+          return;
+        }
+
         if (existingRequest.status === 'pending') {
           res.status(409).json({
             success: false,
