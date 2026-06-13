@@ -15,6 +15,20 @@
       "when": 1780980000000,
       "tag": "0001_auth_schema_upgrade",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1781000000000,
+      "tag": "0002_username_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1781060000000,
+      "tag": "0003_friends_tables",
+      "breakpoints": true
     }
   ]
 }
