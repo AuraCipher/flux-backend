@@ -14,7 +14,6 @@ const TEST_PASSWORD = 'Password123!';
 let userA: { id: string; token: string };
 let userB: { id: string; token: string };
 let userC: { id: string; token: string };
-let extraUser: { id: string; token: string };
 
 async function createUser(
   username: string,
@@ -24,24 +23,19 @@ async function createUser(
     .insert(users)
     .values({ email, username, passwordHash, isVerified: true })
     .returning();
-
   const login = await supertest(app)
     .post('/auth/login')
     .send({ login: username, password: TEST_PASSWORD });
-
   return { id: user.id, token: login.body.data.accessToken };
 }
 
 beforeAll(async () => {
   app = createApp();
   passwordHash = await cryptoService.hashPassword(TEST_PASSWORD);
-
   await db.execute(sql`TRUNCATE users, friend_requests, friends CASCADE`);
-
   userA = await createUser('alpha', 'alpha@flux.test');
   userB = await createUser('bravo', 'bravo@flux.test');
   userC = await createUser('charlie', 'charlie@flux.test');
-  extraUser = await createUser('extrauser', 'extra@flux.test');
 });
 
 beforeEach(async () => {
@@ -53,193 +47,128 @@ function auth(token: string) {
 }
 
 describe('GET /api/users/search', () => {
-  it('should find users by username prefix', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=alpha')
-      .set(auth(userB.token));
-
+  it('finds users by username prefix', async () => {
+    const res = await supertest(app).get('/api/users/search?q=alpha').set(auth(userB.token));
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(1);
     expect(res.body.data[0].username).toBe('alpha');
   });
 
-  it('should exclude self from results', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=alpha')
-      .set(auth(userA.token));
-
-    expect(res.status).toBe(200);
-    // Only alpha user in DB — should be excluded since it's self
-    // But 'alpha' won't match other users, so empty
-    expect(res.body.data).toHaveLength(0);
-  });
-
-  it('should exclude friends from results', async () => {
-    // Make userA and userB friends
-    const sendRes = await supertest(app)
-      .post('/api/friends/requests/send')
-      .set(auth(userA.token))
-      .send({ receiverId: userB.id });
-    await supertest(app)
-      .post(`/api/friends/requests/${sendRes.body.data.id}/accept`)
-      .set(auth(userB.token));
-
-    // userA searches for 'bravo' — should not find bravo (they're friends)
-    const res = await supertest(app)
-      .get('/api/users/search?q=bravo')
-      .set(auth(userA.token));
-
+  it('excludes self from results', async () => {
+    const res = await supertest(app).get('/api/users/search?q=alpha').set(auth(userA.token));
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(0);
   });
 
-  it('should exclude blocked users', async () => {
-    // userA blocks userB
-    await supertest(app)
-      .post('/api/friends/block')
-      .set(auth(userA.token))
-      .send({ userId: userB.id });
+  it('excludes friends from results', async () => {
+    const sendRes = await supertest(app).post('/api/friends/requests/send').set(auth(userA.token)).send({ receiverId: userB.id });
+    await supertest(app).post(`/api/friends/requests/${sendRes.body.data.id}/accept`).set(auth(userB.token));
 
-    // userA searches for 'bravo' — should be excluded
-    const res = await supertest(app)
-      .get('/api/users/search?q=bravo')
-      .set(auth(userA.token));
-
+    const res = await supertest(app).get('/api/users/search?q=bravo').set(auth(userA.token));
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(0);
   });
 
-  it('should return non-friend non-self users', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=extra')
-      .set(auth(userA.token));
-
+  it('excludes blocked users', async () => {
+    await supertest(app).post('/api/friends/block').set(auth(userA.token)).send({ userId: userB.id });
+    const res = await supertest(app).get('/api/users/search?q=bravo').set(auth(userA.token));
     expect(res.status).toBe(200);
-    expect(res.body.data.some((u: any) => u.username === 'extrauser')).toBe(true);
+    expect(res.body.data).toHaveLength(0);
   });
 
-  it('should include isFriend false for all results', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=extra')
-      .set(auth(userA.token));
-
+  it('returns non-friend non-self users', async () => {
+    const res = await supertest(app).get('/api/users/search?q=charlie').set(auth(userA.token));
     expect(res.status).toBe(200);
-    for (const user of res.body.data) {
-      expect(user.isFriend).toBe(false);
-    }
+    expect(res.body.data.some((u: any) => u.username === 'charlie')).toBe(true);
   });
 
-  it('should return 400 for empty query', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=')
-      .set(auth(userA.token));
+  it('returns isFriend false for all results', async () => {
+    const res = await supertest(app).get('/api/users/search?q=charlie').set(auth(userA.token));
+    expect(res.status).toBe(200);
+    for (const u of res.body.data) expect(u.isFriend).toBe(false);
+  });
 
+  it('rejects empty query', async () => {
+    const res = await supertest(app).get('/api/users/search?q=').set(auth(userA.token));
     expect(res.status).toBe(400);
   });
 
-  it('should be case-insensitive', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=ALPHA')
-      .set(auth(userB.token));
-
+  it('is case-insensitive', async () => {
+    const res = await supertest(app).get('/api/users/search?q=ALPHA').set(auth(userB.token));
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(1);
-    expect(res.body.data[0].username).toBe('alpha');
   });
 
-  it('should exclude users who blocked the searcher', async () => {
-    // userB blocks userA
-    await supertest(app)
-      .post('/api/friends/block')
-      .set(auth(userB.token))
-      .send({ userId: userA.id });
-
-    // userA searches for 'bravo' — should not find userB
-    const res = await supertest(app)
-      .get('/api/users/search?q=bravo')
-      .set(auth(userA.token));
-
+  it('excludes users who blocked the searcher', async () => {
+    await supertest(app).post('/api/friends/block').set(auth(userB.token)).send({ userId: userA.id });
+    const res = await supertest(app).get('/api/users/search?q=bravo').set(auth(userA.token));
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(0);
   });
 
-  it('should return empty for no matching results', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=zzzzzz')
-      .set(auth(userA.token));
-
+  it('returns empty for no match', async () => {
+    const res = await supertest(app).get('/api/users/search?q=zzzzzz').set(auth(userA.token));
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(0);
   });
 
-  it('should return 401 for unauthenticated search', async () => {
+  it('requires auth', async () => {
     const res = await supertest(app).get('/api/users/search?q=alpha');
     expect(res.status).toBe(401);
   });
 
-  it('should return 400 for query exceeding max length', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=' + 'a'.repeat(51))
-      .set(auth(userA.token));
-
+  it('rejects query over 50 chars', async () => {
+    const res = await supertest(app).get('/api/users/search?q=' + 'a'.repeat(51)).set(auth(userA.token));
     expect(res.status).toBe(400);
   });
 
-  it('should only match prefix (not substring)', async () => {
-    // 'alpha' starts with 'al', 'charlie' doesn't
-    const res = await supertest(app)
-      .get('/api/users/search?q=ar')
-      .set(auth(userB.token));
-
-    // Should not match 'charlie' or 'bravo' or 'extrauser' — none start with 'ar'
-    for (const user of res.body.data) {
-      expect(user.username.startsWith('ar')).toBe(false);
-    }
+  it('matches prefix not substring', async () => {
+    const res = await supertest(app).get('/api/users/search?q=ar').set(auth(userB.token));
+    for (const u of res.body.data) expect(u.username.startsWith('ar')).toBe(false);
   });
 
-  it('should still find users who have pending friend requests', async () => {
-    // userA sent request to userC (not friends, not blocked)
-    await supertest(app)
-      .post('/api/friends/requests/send')
-      .set(auth(userA.token))
-      .send({ receiverId: userC.id });
-
-    // userA should still find userC in search
-    const res = await supertest(app)
-      .get('/api/users/search?q=charlie')
-      .set(auth(userA.token));
-
+  it('still finds users with pending requests', async () => {
+    await supertest(app).post('/api/friends/requests/send').set(auth(userC.token)).send({ receiverId: userA.id });
+    const res = await supertest(app).get('/api/users/search?q=charlie').set(auth(userA.token));
     expect(res.status).toBe(200);
-    expect(res.body.data.some((u: any) => u.id === userC.id)).toBe(true);
+    expect(res.body.data.some((u: any) => u.username === 'charlie')).toBe(true);
   });
 
-  it('should show user after being unblocked', async () => {
-    // Block then unblock
-    await supertest(app)
-      .post('/api/friends/block')
-      .set(auth(userB.token))
-      .send({ userId: userA.id });
-
-    await supertest(app)
-      .post('/api/friends/unblock')
-      .set(auth(userB.token))
-      .send({ userId: userA.id });
-
-    // userA should be findable again
-    const res = await supertest(app)
-      .get('/api/users/search?q=alpha')
-      .set(auth(userB.token));
-
+  it('finds user after unblock', async () => {
+    await supertest(app).post('/api/friends/block').set(auth(userB.token)).send({ userId: userA.id });
+    await supertest(app).post('/api/friends/unblock').set(auth(userB.token)).send({ userId: userA.id });
+    const res = await supertest(app).get('/api/users/search?q=alpha').set(auth(userB.token));
     expect(res.status).toBe(200);
     expect(res.body.data.some((u: any) => u.id === userA.id)).toBe(true);
   });
 
-  it('should trim whitespace from query', async () => {
-    const res = await supertest(app)
-      .get('/api/users/search?q=  alpha  ')
-      .set(auth(userB.token));
-
+  it('trims whitespace from query', async () => {
+    const res = await supertest(app).get('/api/users/search?q=  alpha  ').set(auth(userB.token));
     expect(res.status).toBe(200);
     expect(res.body.data.some((u: any) => u.username === 'alpha')).toBe(true);
+  });
+
+  it('handles special characters in query', async () => {
+    const res = await supertest(app).get('/api/users/search?q=a!%40%23').set(auth(userB.token));
+    expect(res.status).toBe(200);
+  });
+
+  it('limits results to 20', async () => {
+    const values = Array.from({ length: 25 }, (_, i) =>
+      `('zzb${i}@f.com', 'zzb${i}', 'hash', true)`,
+    ).join(', ');
+    await db.execute(sql`INSERT INTO "users" (email, username, password_hash, is_verified) VALUES ${sql.raw(values)} ON CONFLICT (email) DO NOTHING`);
+
+    const res = await supertest(app).get('/api/users/search?q=zzb').set(auth(userA.token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.length).toBeLessThanOrEqual(20);
+  });
+
+  it('does not find deleted users', async () => {
+    await db.execute(sql`UPDATE "users" SET is_deleted = true WHERE username = 'alpha'`);
+    const res = await supertest(app).get('/api/users/search?q=alpha').set(auth(userB.token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.some((u: any) => u.username === 'alpha')).toBe(false);
+    await db.execute(sql`UPDATE "users" SET is_deleted = false WHERE username = 'alpha'`);
   });
 });

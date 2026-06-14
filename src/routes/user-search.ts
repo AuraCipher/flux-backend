@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/index.js';
 import { users, friends, friendRequests } from '../db/schema/index.js';
-import { eq, and, or, sql } from 'drizzle-orm';
+import { eq, and, or, sql, not } from 'drizzle-orm';
 import { authenticate } from '../middleware/auth/index.js';
 import { validateQuery } from '../middleware/validation/index.js';
 import { searchQuerySchema } from '../validators/user-search.validator.js';
@@ -72,7 +72,12 @@ router.get(
           avatarUrl: users.avatarUrl,
         })
         .from(users)
-        .where(sql`${users.username} ILIKE ${query + '%'}`)
+        .where(
+          and(
+            sql`${users.username} ILIKE ${query + '%'}`,
+            eq(users.isDeleted, false),
+          ),
+        )
         .limit(30); // Fetch a few extra for post-filter
 
       // Filter out excluded users, limit to 20

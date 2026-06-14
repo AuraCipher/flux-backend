@@ -370,4 +370,52 @@ describe('friend request edge cases', () => {
     expect(res.body.data).toHaveLength(1);
     expect(res.body.data[0].senderId).toBe(userA.id);
   });
+
+  it('should allow sending after being unblocked', async () => {
+    await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userB.token))
+      .send({ userId: userA.id });
+
+    await supertest(app)
+      .post('/api/friends/unblock')
+      .set(auth(userB.token))
+      .send({ userId: userA.id });
+
+    const res = await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+    expect(res.status).toBe(201);
+  });
+
+  it('should reject cancel of already-accepted request', async () => {
+    const sendRes = await supertest(app)
+      .post('/api/friends/requests/send')
+      .set(auth(userA.token))
+      .send({ receiverId: userB.id });
+    const requestId = sendRes.body.data.id;
+
+    await supertest(app)
+      .post(`/api/friends/requests/${requestId}/accept`)
+      .set(auth(userB.token));
+
+    const res = await supertest(app)
+      .post(`/api/friends/requests/${requestId}/cancel`)
+      .set(auth(userA.token));
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('REQUEST_NOT_PENDING');
+  });
+
+  it('should return 401 for pending requests without auth', async () => {
+    const res = await supertest(app).get('/api/friends/requests/pending');
+    expect(res.status).toBe(401);
+  });
+
+  it('should return 401 for send without auth', async () => {
+    const res = await supertest(app)
+      .post('/api/friends/requests/send')
+      .send({ receiverId: userB.id });
+    expect(res.status).toBe(401);
+  });
 });

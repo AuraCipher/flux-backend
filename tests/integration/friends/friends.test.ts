@@ -324,4 +324,48 @@ describe('friend list edge cases', () => {
       .set(auth(userA.token));
     expect(res.status).toBe(404);
   });
+
+  it('should block and unblock cycle multiple times', async () => {
+    await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+    await supertest(app)
+      .post('/api/friends/unblock')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+    await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+    const res = await supertest(app)
+      .post('/api/friends/unblock')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+    expect(res.status).toBe(200);
+  });
+
+  it('should search and not find a blocked user', async () => {
+    await supertest(app)
+      .post('/api/friends/block')
+      .set(auth(userA.token))
+      .send({ userId: userB.id });
+
+    const search = await supertest(app)
+      .get('/api/users/search?q=bravo')
+      .set(auth(userA.token));
+    expect(search.status).toBe(200);
+    expect(search.body.data).toHaveLength(0);
+  });
+
+  it('should list multiple friends for same user', async () => {
+    await makeFriends(userA.token, userA.id, userC.token, userC.id);
+    await makeFriends(userB.token, userB.id, userC.token, userC.id);
+
+    const listC = await supertest(app)
+      .get('/api/friends')
+      .set(auth(userC.token));
+    expect(listC.status).toBe(200);
+    expect(listC.body.data).toHaveLength(2);
+  });
 });
