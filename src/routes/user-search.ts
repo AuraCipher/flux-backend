@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/index.js';
 import { users, friends, friendRequests } from '../db/schema/index.js';
-import { eq, and, or, sql, not } from 'drizzle-orm';
+import { eq, and, or, sql } from 'drizzle-orm';
 import { authenticate } from '../middleware/auth/index.js';
 import { validateQuery } from '../middleware/validation/index.js';
 import { searchQuerySchema } from '../validators/user-search.validator.js';
@@ -30,7 +30,6 @@ router.get(
         .where(
           or(eq(friends.userAId, userId), eq(friends.userBId, userId)),
         );
-
       for (const row of friendRows) {
         excludeIds.add(row.userAId === userId ? row.userBId : row.userAId);
       }
@@ -40,28 +39,18 @@ router.get(
         .select({ receiverId: friendRequests.receiverId })
         .from(friendRequests)
         .where(
-          and(
-            eq(friendRequests.senderId, userId),
-            eq(friendRequests.status, 'blocked'),
-          ),
+          and(eq(friendRequests.senderId, userId), eq(friendRequests.status, 'blocked')),
         );
-      for (const row of blockedByMe) {
-        excludeIds.add(row.receiverId);
-      }
+      for (const row of blockedByMe) excludeIds.add(row.receiverId);
 
       // Users who blocked current user
       const blockedMe = await db
         .select({ senderId: friendRequests.senderId })
         .from(friendRequests)
         .where(
-          and(
-            eq(friendRequests.receiverId, userId),
-            eq(friendRequests.status, 'blocked'),
-          ),
+          and(eq(friendRequests.receiverId, userId), eq(friendRequests.status, 'blocked')),
         );
-      for (const row of blockedMe) {
-        excludeIds.add(row.senderId);
-      }
+      for (const row of blockedMe) excludeIds.add(row.senderId);
 
       // Fetch matching users (prefix ILIKE, max 20)
       const results = await db
@@ -72,25 +61,45 @@ router.get(
           avatarUrl: users.avatarUrl,
         })
         .from(users)
-        .where(
-          and(
-            sql`${users.username} ILIKE ${query + '%'}`,
-            eq(users.isDeleted, false),
-          ),
-        )
-        .limit(30); // Fetch a few extra for post-filter
+        .where(and(sql`${users.username} ILIKE ${query + '%'}`, eq(users.isDeleted, false)))
+        .limit(30);
 
       // Filter out excluded users, limit to 20
-      const filtered = results
-        .filter((u) => !excludeIds.has(u.id))
-        .slice(0, 20);
+      const filtered = results.filter((u) => !excludeIds.has(u.id)).slice(0, 20);
+
+      // Check pending request status for each result
+      const pendingMap = new Map<string, { status: string; requestId: string }>();
+      if (filtered.length > 0) {
+        const allPending = await db
+          .select({
+            id: friendRequests.id,
+            senderId: friendRequests.senderId,
+            receiverId: friendRequests.receiverId,
+          })
+          .from(friendRequests)
+          .where(eq(friendRequests.status, 'pending'));
+
+        const resultIds = new Set(filtered.map((u) => u.id));
+        for (const req of allPending) {
+          if (req.senderId === userId && resultIds.has(req.receiverId)) {
+            pendingMap.set(req.receiverId, { status: 'sent', requestId: req.id });
+          } else if (req.receiverId === userId && resultIds.has(req.senderId)) {
+            pendingMap.set(req.senderId, { status: 'received', requestId: req.id });
+          }
+        }
+      }
 
       res.json({
         success: true,
-        data: filtered.map((u) => ({
-          ...u,
-          isFriend: false,
-        })),
+        data: filtered.map((u) => {
+          const p = pendingMap.get(u.id);
+          return {
+            ...u,
+            isFriend: false,
+            requestStatus: p?.status ?? null,
+            pendingRequestId: p?.requestId ?? null,
+          };
+        }),
       });
     } catch (err) {
       next(err);
