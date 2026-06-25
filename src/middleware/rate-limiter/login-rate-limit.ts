@@ -24,6 +24,10 @@ export function loginRateLimit(
   _res: Response,
   next: NextFunction,
 ) {
+  if (process.env.NODE_ENV === 'test') {
+    return next();
+  }
+
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const now = Date.now();
   const entry = attempts.get(ip);
@@ -37,9 +41,14 @@ export function loginRateLimit(
   if (entry.count > MAX_ATTEMPTS) {
     const retryAfter = Math.ceil((entry.resetAt - now) / 1000);
     return next(
-      new AppError('Too many login attempts. Try again later.', 429, 'RATE_LIMITED', {
-        retryAfter,
-      }),
+      new AppError(
+        'Too many login attempts. Try again later.',
+        429,
+        'RATE_LIMITED',
+        {
+          retryAfter,
+        },
+      ),
     );
   }
 

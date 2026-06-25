@@ -2,12 +2,15 @@ import { db } from '../db/index.js';
 import { users, usernameChanges, sessions } from '../db/schema/index.js';
 import { eq, and, desc, gt } from 'drizzle-orm';
 import { cryptoService } from './crypto.service.js';
-import { AppError, UnauthorizedError, ForbiddenError } from '../types/errors.js';
+import {
+  AppError,
+  UnauthorizedError,
+  ForbiddenError,
+} from '../types/errors.js';
 import { logger } from '../lib/logger.js';
 import type { UserWithoutPassword } from './login.service.js';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface UsernameChangeEntry {
   id: string;
@@ -93,12 +96,7 @@ export async function updateProfile(
     const existingUser = await db
       .select()
       .from(users)
-      .where(
-        and(
-          eq(users.username, data.username),
-          eq(users.isDeleted, false),
-        ),
-      )
+      .where(and(eq(users.username, data.username), eq(users.isDeleted, false)))
       .limit(1)
       .then((rows) => rows[0]);
 
@@ -116,7 +114,9 @@ export async function updateProfile(
       .then((rows) => rows[0]);
 
     if (lastChange) {
-      const cooldownEnd = new Date(lastChange.changedAt.getTime() + ONE_WEEK_MS);
+      const cooldownEnd = new Date(
+        lastChange.changedAt.getTime() + SEVEN_DAYS_MS,
+      );
       if (new Date() < cooldownEnd) {
         const hoursLeft = Math.ceil(
           (cooldownEnd.getTime() - Date.now()) / (1000 * 60 * 60),
@@ -145,10 +145,7 @@ export async function updateProfile(
 
   updateData.updatedAt = new Date();
 
-  await db
-    .update(users)
-    .set(updateData)
-    .where(eq(users.id, userId));
+  await db.update(users).set(updateData).where(eq(users.id, userId));
 
   const updatedUser = await getExistingUser(userId);
   logger.info({ userId, fields: Object.keys(updateData) }, 'Profile updated');
@@ -168,9 +165,16 @@ export async function changePassword(
   }
 
   // Verify current password
-  const valid = await cryptoService.verifyPassword(currentPassword, user.passwordHash);
+  const valid = await cryptoService.verifyPassword(
+    currentPassword,
+    user.passwordHash,
+  );
   if (!valid) {
-    throw new AppError('Current password is incorrect', 401, 'INVALID_PASSWORD');
+    throw new AppError(
+      'Current password is incorrect',
+      401,
+      'INVALID_PASSWORD',
+    );
   }
 
   // Hash new password
@@ -186,12 +190,7 @@ export async function changePassword(
     await tx
       .update(sessions)
       .set({ isRevoked: true })
-      .where(
-        and(
-          eq(sessions.userId, user.id),
-          eq(sessions.isRevoked, false),
-        ),
-      );
+      .where(and(eq(sessions.userId, user.id), eq(sessions.isRevoked, false)));
   });
 
   logger.info({ userId }, 'Password changed — all sessions revoked');
@@ -232,12 +231,7 @@ export async function softDeleteAccount(
     await tx
       .update(sessions)
       .set({ isRevoked: true })
-      .where(
-        and(
-          eq(sessions.userId, user.id),
-          eq(sessions.isRevoked, false),
-        ),
-      );
+      .where(and(eq(sessions.userId, user.id), eq(sessions.isRevoked, false)));
   });
 
   logger.info({ userId }, 'Account soft-deleted');
@@ -255,10 +249,12 @@ export async function recoverAccount(
   const user = await db
     .select()
     .from(users)
-    .where(and(
-      eq(users.email, email.toLowerCase().trim()),
-      eq(users.isDeleted, true),
-    ))
+    .where(
+      and(
+        eq(users.email, email.toLowerCase().trim()),
+        eq(users.isDeleted, true),
+      ),
+    )
     .limit(1)
     .then((rows) => rows[0]);
 
@@ -297,7 +293,10 @@ export async function recoverAccount(
       })
       .where(eq(users.id, user.id));
 
-    logger.info({ userId: user.id }, 'Account permanently anonymized — recovery deadline passed');
+    logger.info(
+      { userId: user.id },
+      'Account permanently anonymized — recovery deadline passed',
+    );
     throw new AppError(
       'Recovery period has expired. Your account has been permanently anonymized.',
       400,
@@ -319,8 +318,7 @@ export async function recoverAccount(
 
   return {
     user: sanitizeUser({ ...user, isDeleted: false, deletedAt: null }),
-    message:
-      'Your account has been recovered. You may now log in normally.',
+    message: 'Your account has been recovered. You may now log in normally.',
   };
 }
 

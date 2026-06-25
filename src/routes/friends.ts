@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/index.js';
 import { friends, friendRequests, users } from '../db/schema/index.js';
-import { eq, and, or, sql } from 'drizzle-orm';
+import { eq, and, or, sql, inArray } from 'drizzle-orm';
 import { authenticate } from '../middleware/auth/index.js';
 import { validate, validateParams } from '../middleware/validation/index.js';
 import { blockUserSchema } from '../validators/friends.validator.js';
@@ -26,9 +26,7 @@ router.get('/', async (req, res, next) => {
         createdAt: friends.createdAt,
       })
       .from(friends)
-      .where(
-        or(eq(friends.userAId, userId), eq(friends.userBId, userId)),
-      )
+      .where(or(eq(friends.userAId, userId), eq(friends.userBId, userId)))
       .orderBy(sql`${friends.createdAt} desc`);
 
     if (friendRows.length === 0) {
@@ -41,29 +39,27 @@ router.get('/', async (req, res, next) => {
       row.userAId === userId ? row.userBId : row.userAId,
     );
 
-    // Fetch profiles for those users
-    const profiles = await Promise.all(
-      otherUserIds.map((id) =>
-        db
-          .select({
-            id: users.id,
-            username: users.username,
-            displayName: users.displayName,
-            avatarUrl: users.avatarUrl,
-          })
-          .from(users)
-          .where(eq(users.id, id))
-          .limit(1)
-          .then((rows) => rows[0]),
-      ),
-    );
+    // Fetch all friend profiles in a single query
+    const profileRows = await db
+      .select({
+        id: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        avatarUrl: users.avatarUrl,
+      })
+      .from(users)
+      .where(inArray(users.id, otherUserIds));
 
-    // Merge friend rows with user profiles
-    const result = friendRows.map((row, i) => ({
-      id: row.friendId,
-      friend: profiles[i],
-      since: row.createdAt,
-    }));
+    const profileMap = new Map(profileRows.map((p) => [p.id, p]));
+
+    const result = friendRows.map((row) => {
+      const otherId = row.userAId === userId ? row.userBId : row.userAId;
+      return {
+        id: row.friendId,
+        friend: profileMap.get(otherId),
+        since: row.createdAt,
+      };
+    });
 
     res.json({ success: true, data: result });
   } catch (err) {
@@ -78,7 +74,7 @@ router.delete(
   async (req, res, next) => {
     try {
       const userId = req.user!.userId;
-      const friendId = req.params.id;
+      const friendId = req.params.id as string;
 
       // Fetch the friendship
       const [friendship] = await db
@@ -110,9 +106,8 @@ router.delete(
       await db.delete(friends).where(eq(friends.id, friendId));
 
       // Also cancel any pending friend requests between the two
-      const otherId = friendship.userAId === userId
-        ? friendship.userBId
-        : friendship.userAId;
+      const otherId =
+        friendship.userAId === userId ? friendship.userBId : friendship.userAId;
 
       await db
         .delete(friendRequests)
@@ -137,101 +132,93 @@ router.delete(
 );
 
 // ─── POST /block — Block a user ───
-router.post(
-  '/block',
-  validate(blockUserSchema),
-  async (req, res, next) => {
-    try {
-      const userId = req.user!.userId;
-      const { userId: targetId } = req.body;
+router.post('/block', validate(blockUserSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.userId;
+    const { userId: targetId } = req.body;
 
-      if (userId === targetId) {
-        res.status(400).json({
-          success: false,
-          error: 'You cannot block yourself',
-          code: 'SELF_BLOCK',
-        });
-        return;
-      }
-
-      // Remove any existing friendship between the two
-      await db
-        .delete(friends)
-        .where(
-          or(
-            and(eq(friends.userAId, userId), eq(friends.userBId, targetId)),
-            and(eq(friends.userAId, targetId), eq(friends.userBId, userId)),
-          ),
-        );
-
-      // Remove any existing pending friend requests between the two
-      await db
-        .delete(friendRequests)
-        .where(
-          or(
-            and(
-              eq(friendRequests.senderId, userId),
-              eq(friendRequests.receiverId, targetId),
-            ),
-            and(
-              eq(friendRequests.senderId, targetId),
-              eq(friendRequests.receiverId, userId),
-            ),
-          ),
-        );
-
-      // Insert block record
-      const [blocked] = await db
-        .insert(friendRequests)
-        .values({
-          senderId: userId,
-          receiverId: targetId,
-          status: 'blocked',
-        })
-        .returning();
-
-      res.status(201).json({ success: true, data: blocked });
-    } catch (err) {
-      next(err);
+    if (userId === targetId) {
+      res.status(400).json({
+        success: false,
+        error: 'You cannot block yourself',
+        code: 'SELF_BLOCK',
+      });
+      return;
     }
-  },
-);
 
-// ─── POST /unblock — Unblock a user ───
-router.post(
-  '/unblock',
-  validate(blockUserSchema),
-  async (req, res, next) => {
-    try {
-      const userId = req.user!.userId;
-      const { userId: targetId } = req.body;
+    // Remove any existing friendship between the two
+    await db
+      .delete(friends)
+      .where(
+        or(
+          and(eq(friends.userAId, userId), eq(friends.userBId, targetId)),
+          and(eq(friends.userAId, targetId), eq(friends.userBId, userId)),
+        ),
+      );
 
-      // Find and delete the block record (sender blocked receiver)
-      const [deleted] = await db
-        .delete(friendRequests)
-        .where(
+    // Remove any existing pending friend requests between the two
+    await db
+      .delete(friendRequests)
+      .where(
+        or(
           and(
             eq(friendRequests.senderId, userId),
             eq(friendRequests.receiverId, targetId),
-            eq(friendRequests.status, 'blocked'),
           ),
-        )
-        .returning();
+          and(
+            eq(friendRequests.senderId, targetId),
+            eq(friendRequests.receiverId, userId),
+          ),
+        ),
+      );
 
-      if (!deleted) {
-        res.status(404).json({
-          success: false,
-          error: 'Block record not found',
-          code: 'NOT_BLOCKED',
-        });
-        return;
-      }
+    // Insert block record
+    const [blocked] = await db
+      .insert(friendRequests)
+      .values({
+        senderId: userId,
+        receiverId: targetId,
+        status: 'blocked',
+      })
+      .returning();
 
-      res.json({ success: true, data: deleted });
-    } catch (err) {
-      next(err);
+    res.status(201).json({ success: true, data: blocked });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── POST /unblock — Unblock a user ───
+router.post('/unblock', validate(blockUserSchema), async (req, res, next) => {
+  try {
+    const userId = req.user!.userId;
+    const { userId: targetId } = req.body;
+
+    // Find and delete the block record (sender blocked receiver)
+    const [deleted] = await db
+      .delete(friendRequests)
+      .where(
+        and(
+          eq(friendRequests.senderId, userId),
+          eq(friendRequests.receiverId, targetId),
+          eq(friendRequests.status, 'blocked'),
+        ),
+      )
+      .returning();
+
+    if (!deleted) {
+      res.status(404).json({
+        success: false,
+        error: 'Block record not found',
+        code: 'NOT_BLOCKED',
+      });
+      return;
     }
-  },
-);
+
+    res.json({ success: true, data: deleted });
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;

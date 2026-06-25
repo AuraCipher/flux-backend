@@ -12,7 +12,7 @@ export const config = {
   smtpSecure: process.env.SMTP_SECURE === 'true',
   smtpUser: process.env.SMTP_USER || '',
   smtpPass: process.env.SMTP_PASS || '',
-  smtpFrom: process.env.SMTP_FROM || 'noreply@quickchat.app',
+  smtpFrom: process.env.SMTP_FROM || 'noreply@flux.app',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
   verificationUrl: process.env.VERIFICATION_URL || '',
 };

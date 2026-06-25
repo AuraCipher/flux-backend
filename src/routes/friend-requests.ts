@@ -65,14 +65,8 @@ router.post(
         .from(friends)
         .where(
           or(
-            and(
-              eq(friends.userAId, senderId),
-              eq(friends.userBId, receiverId),
-            ),
-            and(
-              eq(friends.userAId, receiverId),
-              eq(friends.userBId, senderId),
-            ),
+            and(eq(friends.userAId, senderId), eq(friends.userBId, receiverId)),
+            and(eq(friends.userAId, receiverId), eq(friends.userBId, senderId)),
           ),
         )
         .limit(1);
@@ -111,7 +105,10 @@ router.post(
 
       if (existingRequest) {
         // Blocked by receiver — cannot send request
-        if (existingRequest.status === 'blocked' && existingRequest.senderId === receiverId) {
+        if (
+          existingRequest.status === 'blocked' &&
+          existingRequest.senderId === receiverId
+        ) {
           res.status(403).json({
             success: false,
             error: 'You cannot send a request to this user',
@@ -212,7 +209,7 @@ router.post(
   async (req, res, next) => {
     try {
       const userId = req.user!.userId;
-      const requestId = req.params.id;
+      const requestId = req.params.id as string;
 
       // Fetch the request
       const [request] = await db
@@ -259,8 +256,14 @@ router.post(
           .returning();
 
         // Insert ordered pair: ensure user_a_id < user_b_id
-        const userAId = request.senderId < request.receiverId ? request.senderId : request.receiverId;
-        const userBId = request.senderId < request.receiverId ? request.receiverId : request.senderId;
+        const userAId =
+          request.senderId < request.receiverId
+            ? request.senderId
+            : request.receiverId;
+        const userBId =
+          request.senderId < request.receiverId
+            ? request.receiverId
+            : request.senderId;
 
         const [friendship] = await tx
           .insert(friends)
@@ -290,7 +293,7 @@ router.post(
   async (req, res, next) => {
     try {
       const userId = req.user!.userId;
-      const requestId = req.params.id;
+      const requestId = req.params.id as string;
 
       const [request] = await db
         .select()
@@ -348,7 +351,7 @@ router.post(
   async (req, res, next) => {
     try {
       const userId = req.user!.userId;
-      const requestId = req.params.id;
+      const requestId = req.params.id as string;
 
       const [request] = await db
         .select()

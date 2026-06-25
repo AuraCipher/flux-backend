@@ -27,9 +27,7 @@ router.get(
       const friendRows = await db
         .select({ userAId: friends.userAId, userBId: friends.userBId })
         .from(friends)
-        .where(
-          or(eq(friends.userAId, userId), eq(friends.userBId, userId)),
-        );
+        .where(or(eq(friends.userAId, userId), eq(friends.userBId, userId)));
       for (const row of friendRows) {
         excludeIds.add(row.userAId === userId ? row.userBId : row.userAId);
       }
@@ -39,7 +37,10 @@ router.get(
         .select({ receiverId: friendRequests.receiverId })
         .from(friendRequests)
         .where(
-          and(eq(friendRequests.senderId, userId), eq(friendRequests.status, 'blocked')),
+          and(
+            eq(friendRequests.senderId, userId),
+            eq(friendRequests.status, 'blocked'),
+          ),
         );
       for (const row of blockedByMe) excludeIds.add(row.receiverId);
 
@@ -48,7 +49,10 @@ router.get(
         .select({ senderId: friendRequests.senderId })
         .from(friendRequests)
         .where(
-          and(eq(friendRequests.receiverId, userId), eq(friendRequests.status, 'blocked')),
+          and(
+            eq(friendRequests.receiverId, userId),
+            eq(friendRequests.status, 'blocked'),
+          ),
         );
       for (const row of blockedMe) excludeIds.add(row.senderId);
 
@@ -61,14 +65,24 @@ router.get(
           avatarUrl: users.avatarUrl,
         })
         .from(users)
-        .where(and(sql`${users.username} ILIKE ${query + '%'}`, eq(users.isDeleted, false)))
+        .where(
+          and(
+            sql`${users.username} ILIKE ${query + '%'}`,
+            eq(users.isDeleted, false),
+          ),
+        )
         .limit(30);
 
       // Filter out excluded users, limit to 20
-      const filtered = results.filter((u) => !excludeIds.has(u.id)).slice(0, 20);
+      const filtered = results
+        .filter((u) => !excludeIds.has(u.id))
+        .slice(0, 20);
 
       // Check pending request status for each result
-      const pendingMap = new Map<string, { status: string; requestId: string }>();
+      const pendingMap = new Map<
+        string,
+        { status: string; requestId: string }
+      >();
       if (filtered.length > 0) {
         const allPending = await db
           .select({
@@ -77,14 +91,28 @@ router.get(
             receiverId: friendRequests.receiverId,
           })
           .from(friendRequests)
-          .where(eq(friendRequests.status, 'pending'));
+          .where(
+            and(
+              eq(friendRequests.status, 'pending'),
+              or(
+                eq(friendRequests.senderId, userId),
+                eq(friendRequests.receiverId, userId),
+              ),
+            ),
+          );
 
         const resultIds = new Set(filtered.map((u) => u.id));
         for (const req of allPending) {
           if (req.senderId === userId && resultIds.has(req.receiverId)) {
-            pendingMap.set(req.receiverId, { status: 'sent', requestId: req.id });
+            pendingMap.set(req.receiverId, {
+              status: 'sent',
+              requestId: req.id,
+            });
           } else if (req.receiverId === userId && resultIds.has(req.senderId)) {
-            pendingMap.set(req.senderId, { status: 'received', requestId: req.id });
+            pendingMap.set(req.senderId, {
+              status: 'received',
+              requestId: req.id,
+            });
           }
         }
       }
