@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db/index.js';
-import { friendRequests, friends, users } from '../db/schema/index.js';
+import { friendRequests, friends, users, notifications } from '../db/schema/index.js';
 import { eq, and, or, sql } from 'drizzle-orm';
 import { authenticate } from '../middleware/auth/index.js';
 import { validate, validateParams } from '../middleware/validation/index.js';
@@ -9,6 +9,8 @@ import {
   requestIdParamSchema,
 } from '../validators/friend-request.validator.js';
 import { createRateLimiter } from '../middleware/rate-limiter/index.js';
+import { fcmService } from '../services/fcm.service.js';
+import { broadcastToUser } from '../ws/ws-server.js';
 
 const router = Router();
 
@@ -152,16 +154,43 @@ router.post(
       // Create new friend request
       const [request] = await db
         .insert(friendRequests)
-        .values({
-          senderId,
-          receiverId,
-        })
+        .values({ senderId, receiverId })
         .returning();
 
-      res.status(201).json({
-        success: true,
-        data: request,
+      // Fetch sender info for notification
+      const [sender] = await db
+        .select({ username: users.username, displayName: users.displayName })
+        .from(users)
+        .where(eq(users.id, senderId))
+        .limit(1);
+
+      const senderName = sender?.displayName ?? sender?.username ?? 'Someone';
+
+      // In-app notification
+      await db.insert(notifications).values({
+        userId: receiverId,
+        type: 'friend_request',
+        referenceId: request.id,
+        actorId: senderId,
+        title: 'Friend Request',
+        body: `${senderName} sent you a friend request`,
       });
+
+      // WS broadcast to receiver
+      broadcastToUser(receiverId, {
+        type: 'FRIEND_REQUEST',
+        payload: {
+          requestId: request.id,
+          senderId,
+          senderUsername: sender?.username,
+          senderDisplayName: sender?.displayName,
+        },
+      });
+
+      // FCM push
+      fcmService.sendFriendRequestNotification(receiverId, senderName, request.id).catch(() => {});
+
+      res.status(201).json({ success: true, data: request });
     } catch (err) {
       next(err);
     }
@@ -276,10 +305,36 @@ router.post(
         return { request: updated, friendship };
       });
 
-      res.json({
-        success: true,
-        data: result,
+      // Notify the original sender that their request was accepted
+      const [accepter] = await db
+        .select({ username: users.username, displayName: users.displayName })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+
+      const accepterName = accepter?.displayName ?? accepter?.username ?? 'Someone';
+
+      await db.insert(notifications).values({
+        userId: request.senderId,
+        type: 'friend_accepted',
+        referenceId: request.id,
+        actorId: userId,
+        title: 'Friend Request Accepted',
+        body: `${accepterName} accepted your friend request`,
       });
+
+      broadcastToUser(request.senderId, {
+        type: 'FRIEND_ACCEPTED',
+        payload: {
+          requestId: request.id,
+          acceptedBy: userId,
+          accepterUsername: accepter?.username,
+        },
+      });
+
+      fcmService.sendFriendAcceptedNotification(request.senderId, accepterName).catch(() => {});
+
+      res.json({ success: true, data: result });
     } catch (err) {
       next(err);
     }

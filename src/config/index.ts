@@ -7,12 +7,10 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL || '',
   databaseSsl: process.env.DATABASE_SSL === 'true',
   jwtSecret: process.env.JWT_SECRET || 'dev-secret-change-in-production',
-  smtpHost: process.env.SMTP_HOST || '',
-  smtpPort: parseInt(process.env.SMTP_PORT || '587', 10),
-  smtpSecure: process.env.SMTP_SECURE === 'true',
-  smtpUser: process.env.SMTP_USER || '',
-  smtpPass: process.env.SMTP_PASS || '',
-  smtpFrom: process.env.SMTP_FROM || 'noreply@flux.app',
+
+  // ─── Email (Resend) ───────────────────────────────────────────────────────
+  // Legacy SMTP keys kept for smtpFrom fallback only — not used by ResendService
+  smtpFrom: process.env.RESEND_FROM || process.env.SMTP_FROM || 'noreply@flux.app',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
   verificationUrl: process.env.VERIFICATION_URL || '',
 };

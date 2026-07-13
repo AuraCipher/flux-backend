@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
+import http from 'http';
 import { config } from './config/index.js';
 import { securityConfig } from './config/security.js';
 import { logger } from './lib/logger.js';
@@ -13,6 +14,7 @@ import { globalRateLimit } from './middleware/rate-limiter/rate-limit-global.js'
 import { bodyLimit } from './middleware/validation/body-limit.js';
 import { auditLoggerMiddleware } from './middleware/audit/audit-logger.js';
 import { errorSanitizer } from './middleware/error/error-sanitizer.js';
+import { createWsServer } from './ws/ws-server.js';
 
 export function createApp(): express.Application {
   const app = express();
@@ -60,10 +62,18 @@ export function createApp(): express.Application {
 const isDirectExecution =
   process.argv[1]?.endsWith('index.ts') ||
   process.argv[1]?.endsWith('index.js');
+
 if (isDirectExecution) {
   validateEnv();
   const app = createApp();
-  app.listen(config.port, () => {
-    logger.info(`Flux backend listening on port ${config.port}`);
+
+  // Create HTTP server so both Express and WebSocket share the same port
+  const httpServer = http.createServer(app);
+
+  // Mount WebSocket server
+  createWsServer(httpServer);
+
+  httpServer.listen(config.port, () => {
+    logger.info(`Flux backend listening on port ${config.port} (HTTP + WebSocket)`);
   });
 }

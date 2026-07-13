@@ -1,4 +1,4 @@
-import nodemailer, { Transporter, SentMessageInfo } from 'nodemailer';
+import { Resend } from 'resend';
 import { config } from '../config/index.js';
 import { logger } from '../lib/logger.js';
 import {
@@ -13,75 +13,32 @@ export interface SendResult {
   error?: string;
 }
 
-export class EmailService {
-  private transporter: Transporter | null = null;
+// ─── Resend client (lazy) ─────────────────────────────────────────────────────
+// Set RESEND_API_KEY in your .env — get one at https://resend.com/api-keys
+// Set RESEND_FROM to your verified sender, e.g. "Flux <noreply@flux.app>"
+// ─────────────────────────────────────────────────────────────────────────────
+
+let _resend: Resend | null = null;
+
+function getResend(): Resend | null {
+  if (_resend) return _resend;
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    logger.warn('Email: RESEND_API_KEY not set — emails will be logged to console only');
+    return null;
+  }
+  _resend = new Resend(apiKey);
+  return _resend;
+}
+
+class EmailService {
   private readonly from: string;
   private readonly frontendUrl: string;
-  private readonly nodeEnv: string;
 
   constructor() {
-    this.from = config.smtpFrom;
+    // RESEND_FROM overrides legacy SMTP_FROM
+    this.from = process.env.RESEND_FROM || config.smtpFrom || 'Flux <noreply@flux.app>';
     this.frontendUrl = config.frontendUrl;
-    this.nodeEnv = config.nodeEnv;
-  }
-
-  private async getTransporter(): Promise<Transporter> {
-    if (this.transporter) return this.transporter;
-
-    if (!config.smtpHost) {
-      if (this.nodeEnv === 'test') {
-        // Console logger for test — no real email
-        this.transporter = nodemailer.createTransport({
-          name: 'console',
-          send: (
-            mail: any,
-            callback: (err: Error | null, info: SentMessageInfo) => void,
-          ) => {
-            logger.debug(
-              { to: mail.data.to, subject: mail.data.subject },
-              'Email logged (test)',
-            );
-            callback(null, {
-              messageId: 'test-message-id',
-              envelope: mail.data,
-            });
-          },
-        }) as unknown as Transporter;
-      } else {
-        // Development: create Ethereal test account
-        const testAccount = await nodemailer.createTestAccount();
-        this.transporter = nodemailer.createTransport({
-          host: 'smtp.ethereal.email',
-          port: 587,
-          secure: false,
-          auth: {
-            user: testAccount.user,
-            pass: testAccount.pass,
-          },
-        });
-        logger.info(
-          { etherealUser: testAccount.user },
-          'Using Ethereal email for development. View at https://ethereal.email/login',
-        );
-      }
-    } else {
-      // Production SMTP
-      this.transporter = nodemailer.createTransport({
-        host: config.smtpHost,
-        port: config.smtpPort,
-        secure: config.smtpSecure,
-        auth: {
-          user: config.smtpUser,
-          pass: config.smtpPass,
-        },
-        pool: true,
-        maxConnections: 5,
-        rateDelta: 1000,
-        rateLimit: 5,
-      });
-    }
-
-    return this.transporter;
   }
 
   private async sendMail(
@@ -89,39 +46,36 @@ export class EmailService {
     subject: string,
     html: string,
   ): Promise<SendResult> {
+    const resend = getResend();
+
+    // Dev fallback — just log the email when no API key is set
+    if (!resend) {
+      logger.info({ to, subject }, '[Email dev] Would have sent email (no RESEND_API_KEY)');
+      return { success: true, messageId: 'dev-no-op' };
+    }
+
     try {
-      const transporter = await this.getTransporter();
-      const info: SentMessageInfo = await transporter.sendMail({
-        from: `"Flux" <${this.from}>`,
+      const { data, error } = await resend.emails.send({
+        from: this.from,
         to,
         subject,
         html,
       });
 
-      logger.info(
-        { to, subject, messageId: info.messageId },
-        'Email sent successfully',
-      );
-
-      // Log Ethereal URL in development
-      if (!config.smtpHost && this.nodeEnv !== 'test') {
-        const previewUrl = nodemailer.getTestMessageUrl(info);
-        if (previewUrl) {
-          logger.info({ previewUrl }, 'Preview email at');
-        }
+      if (error) {
+        logger.error({ error, to, subject }, 'Resend: failed to send email');
+        return { success: false, error: error.message };
       }
 
-      return { success: true, messageId: info.messageId };
-    } catch (error) {
-      logger.error({ error, to, subject }, 'Failed to send email');
+      logger.info({ to, subject, messageId: data?.id }, 'Email sent via Resend');
+      return { success: true, messageId: data?.id };
+    } catch (err) {
+      logger.error({ err, to, subject }, 'Resend: unexpected error');
       return { success: false, error: 'Failed to send email' };
     }
   }
 
-  async sendVerificationEmail(
-    to: string,
-    token: string,
-  ): Promise<SendResult> {
+  async sendVerificationEmail(to: string, token: string): Promise<SendResult> {
     const html = verificationEmailHtml(token, {
       frontendUrl: this.frontendUrl,
       verificationUrl: config.verificationUrl || undefined,
@@ -129,23 +83,13 @@ export class EmailService {
     return this.sendMail(to, 'Verify your Flux email', html);
   }
 
-  async sendPasswordResetEmail(
-    to: string,
-    token: string,
-  ): Promise<SendResult> {
-    const html = passwordResetEmailHtml(token, {
-      frontendUrl: this.frontendUrl,
-    });
+  async sendPasswordResetEmail(to: string, token: string): Promise<SendResult> {
+    const html = passwordResetEmailHtml(token, { frontendUrl: this.frontendUrl });
     return this.sendMail(to, 'Reset your Flux password', html);
   }
 
-  async sendWelcomeEmail(
-    to: string,
-    username: string,
-  ): Promise<SendResult> {
-    const html = welcomeEmailHtml(username, {
-      frontendUrl: this.frontendUrl,
-    });
+  async sendWelcomeEmail(to: string, username: string): Promise<SendResult> {
+    const html = welcomeEmailHtml(username, { frontendUrl: this.frontendUrl });
     return this.sendMail(to, 'Welcome to Flux!', html);
   }
 }

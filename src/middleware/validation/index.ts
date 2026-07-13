@@ -25,11 +25,13 @@ export function validate(schema: ZodSchema) {
   };
 }
 
-export function validateQuery(schema: z.ZodObject<{ q: z.ZodString }>) {
+// Generic query validator — parses req.query against any Zod schema
+export function validateQuery(schema: ZodSchema) {
   return (req: Request, res: Response, next: NextFunction): void => {
     try {
-      const parsed = schema.parse({ q: req.query.q });
-      req.query.q = parsed.q;
+      const parsed = schema.parse(req.query);
+      // Write all parsed keys back to req.query
+      Object.assign(req.query, parsed);
       next();
     } catch (err) {
       if (err instanceof ZodError) {
@@ -49,11 +51,12 @@ export function validateQuery(schema: z.ZodObject<{ q: z.ZodString }>) {
   };
 }
 
-export function validateParams(schema: z.ZodObject<{ id: z.ZodString }>) {
+// Generic params validator — parses all of req.params
+export function validateParams(schema: ZodSchema) {
   return (req: Request, res: Response, next: NextFunction): void => {
     try {
-      const parsed = schema.parse({ id: req.params.id });
-      req.params.id = parsed.id;
+      const parsed = schema.parse(req.params);
+      Object.assign(req.params, parsed);
       next();
     } catch (err) {
       if (err instanceof ZodError) {
