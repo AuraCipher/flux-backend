@@ -93,15 +93,22 @@ function cleanupSocket(socket: AuthenticatedSocket): void {
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
-function authenticateUpgrade(req: IncomingMessage): string | null {
+interface AuthResult {
+  userId: string;
+  exp: number; // Unix timestamp when the token expires
+}
+
+function authenticateUpgrade(req: IncomingMessage): AuthResult | null {
   try {
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const token = url.searchParams.get('token');
     if (!token) return null;
 
-    const payload = jwt.verify(token, config.jwtSecret) as { userId: string };
-    return payload.userId ?? null;
-  } catch {
+    const payload = jwt.verify(token, config.jwtSecret) as { userId: string; exp: number };
+    if (!payload.userId) return null;
+    return { userId: payload.userId, exp: payload.exp ?? 0 };
+  } catch (err: any) {
+    // Expired token — let the upgrade fail cleanly (Flutter will get 401 HTTP)
     return null;
   }
 }
@@ -113,17 +120,31 @@ export function createWsServer(httpServer: Server): WebSocketServer {
 
   // Handle HTTP upgrade to WebSocket
   httpServer.on('upgrade', (req, socket, head) => {
-    const userId = authenticateUpgrade(req);
-    if (!userId) {
+    const auth = authenticateUpgrade(req);
+    if (!auth) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
     }
 
     wss.handleUpgrade(req, socket, head, (ws) => {
-      (ws as AuthenticatedSocket).userId = userId;
-      (ws as AuthenticatedSocket).subscribedConversations = new Set();
-      (ws as AuthenticatedSocket).isAlive = true;
+      const s = ws as AuthenticatedSocket;
+      s.userId = auth.userId;
+      s.subscribedConversations = new Set();
+      s.isAlive = true;
+
+      // Schedule a close with 4401 when the JWT is about to expire
+      // (5 seconds before actual expiry so client can refresh in time)
+      const msUntilExpiry = auth.exp * 1000 - Date.now() - 5_000;
+      if (msUntilExpiry > 0) {
+        setTimeout(() => {
+          if (s.readyState === WebSocket.OPEN) {
+            logger.info({ userId: auth.userId }, 'WS: JWT expiring — closing with 4401');
+            s.close(4401, 'Token expired');
+          }
+        }, msUntilExpiry);
+      }
+
       wss.emit('connection', ws, req);
     });
   });
