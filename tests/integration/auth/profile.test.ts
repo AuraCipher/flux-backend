@@ -291,6 +291,80 @@ describe('POST /auth/change-password', () => {
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION_ERROR');
   });
+
+  it('should return 400 for new password without uppercase', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .post('/auth/change-password')
+      .set(authHeader(accessToken))
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'abcd1234' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should return 400 for new password without lowercase', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .post('/auth/change-password')
+      .set(authHeader(accessToken))
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'ABCD1234' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should return 400 for new password without digit', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .post('/auth/change-password')
+      .set(authHeader(accessToken))
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'Abcdefgh' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should return 400 for new password over 128 characters', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    // 128-char strong core + one extra char → too long; still contains U/L/d.
+    const tooLong = 'Aa1b2c3d4e5f6g7h8i9j0'.repeat(6) + 'A1' + 'a';
+    expect(tooLong.length).toBe(129);
+
+    const res = await supertest(app)
+      .post('/auth/change-password')
+      .set(authHeader(accessToken))
+      .send({ currentPassword: TEST_PASSWORD, newPassword: tooLong });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should accept a 128-character new password satisfying the policy', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    // Exactly 128 chars, containing uppercase, lowercase, and digit.
+    const maxLength = 'Aa1b2c3d4e5f6g7h8i9j0'.repeat(6) + 'A1';
+    expect(maxLength.length).toBe(128);
+
+    const res = await supertest(app)
+      .post('/auth/change-password')
+      .set(authHeader(accessToken))
+      .send({ currentPassword: TEST_PASSWORD, newPassword: maxLength });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.message).toContain('Password changed');
+  });
 });
 
 describe('DELETE /auth/profile', () => {
