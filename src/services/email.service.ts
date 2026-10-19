@@ -31,6 +31,17 @@ function getResend(): Resend | null {
   return _resend;
 }
 
+export function frontendUrlProductionWarning(
+  nodeEnv: string,
+  frontendUrl: string,
+): string | null {
+  if (nodeEnv !== 'production') return null;
+  if (/^(https?:\/\/)?(localhost|127\.0\.0\.1)([:/]|$)/i.test(frontendUrl)) {
+    return 'FRONTEND_URL points at localhost in production — verification and password-reset emails will contain unreachable links. Set FRONTEND_URL to the deployed frontend URL.';
+  }
+  return null;
+}
+
 class EmailService {
   private readonly from: string;
   private readonly frontendUrl: string;
@@ -39,6 +50,10 @@ class EmailService {
     // RESEND_FROM overrides legacy SMTP_FROM
     this.from = process.env.RESEND_FROM || config.smtpFrom || 'Flux <noreply@flux.app>';
     this.frontendUrl = config.frontendUrl;
+    const warning = frontendUrlProductionWarning(config.nodeEnv, this.frontendUrl);
+    if (warning) {
+      logger.warn({ frontendUrl: this.frontendUrl }, warning);
+    }
   }
 
   private async sendMail(

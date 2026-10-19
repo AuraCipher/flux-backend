@@ -75,6 +75,18 @@ describe('Email templates', () => {
       const html = passwordResetEmailHtml('token', options);
       expect(html).toContain("didn't request");
     });
+
+    it('should point the reset link at the configured frontend URL', () => {
+      const html = passwordResetEmailHtml('sometoken', {
+        frontendUrl: 'https://example.test',
+      });
+      expect(html).toContain('https://example.test/reset-password?token=sometoken');
+    });
+
+    it('should URL-encode the token inside the link', () => {
+      const html = passwordResetEmailHtml('a/b+cd', options);
+      expect(html).toContain('/reset-password?token=a%2Fb%2Bcd');
+    });
   });
 
   describe('welcomeEmailHtml', () => {
