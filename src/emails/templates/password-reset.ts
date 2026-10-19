@@ -67,7 +67,7 @@ export function passwordResetEmailHtml(
                   </td>
                 </tr>
               </table>
-              <p style="font-size:14px;color:#94a3b8;margin:20px 0 0;text-align:center;">This link expires in <strong>1 hour</strong>.</p>
+              <p style="font-size:14px;color:#94a3b8;margin:20px 0 0;text-align:center;">This link expires in <strong>15 minutes</strong>.</p>
               <p style="font-size:14px;color:#dc2626;margin:8px 0 0;text-align:center;">If you didn't request this, please ignore this email and secure your account.</p>
             </td>
           </tr>

@@ -3,12 +3,21 @@ import path from 'path';
 import fs from 'fs';
 
 const pagesRoot = path.join(process.cwd(), '..', 'vercel-pages');
+const pagesRootExists = fs.existsSync(pagesRoot);
 
 function readPagesFile(name: string): string {
   return fs.readFileSync(path.join(pagesRoot, name), 'utf-8');
 }
 
-describe('vercel-pages deployment config', () => {
+// The vercel-pages directory lives outside the backend repository and is only
+// present in this local checkout; elsewhere these checks are skipped rather
+// than failing on a missing sibling path.
+describe.skipIf(!pagesRootExists)('vercel-pages deployment config', () => {
+  it('ships the shared logo asset next to the pages', () => {
+    const stat = fs.statSync(path.join(pagesRoot, 'white-bgless.png'));
+    expect(stat.size).toBeGreaterThan(0);
+  });
+
   it('maps both verification and reset routes in vercel.json', () => {
     const config = JSON.parse(readPagesFile('vercel.json')) as {
       rewrites: Array<{ source: string; destination: string }>;

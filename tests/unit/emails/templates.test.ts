@@ -66,9 +66,10 @@ describe('Email templates', () => {
       expect(html).toContain('Reset Password');
     });
 
-    it('should mention 1 hour expiry', () => {
+    it('should mention the correct 15-minute expiry', () => {
       const html = passwordResetEmailHtml('token', options);
-      expect(html).toContain('1 hour');
+      expect(html).toContain('15 minutes');
+      expect(html).not.toContain('1 hour');
     });
 
     it('should warn about unauthorized requests', () => {
