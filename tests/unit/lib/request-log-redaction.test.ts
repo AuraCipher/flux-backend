@@ -22,6 +22,11 @@ const SYN_VERIFY_TOKEN = 'syn-verify-token-77zqx';
 const SYN_ACCESS_JWT = 'Bearer syn-access-jwt-43xqz';
 const SYN_COOKIE = 'refreshToken=syn-refresh-cookie-91mwd';
 const SYN_PASSWORD = 'syn-password-58vkn';
+const SYN_API_KEY = 'syn-api-key-12rty';
+const SYN_AUTH_TOKEN = 'syn-auth-token-88znm';
+const SYN_ACCESS_TOKEN = 'syn-access-token-55kjl';
+const SYN_REFRESH_TOKEN = 'syn-refresh-token-31pmq';
+const SYN_CSRF_TOKEN = 'syn-csrf-token-74nbv';
 const TEST_PASSWORD = 'Passw0rd!LogRedact';
 
 interface LogLine {
@@ -171,6 +176,48 @@ describe('safeReqSerializer', () => {
     expect(out.query).toBeUndefined();
     expect(out.headers).toBeUndefined();
   });
+
+  it('redacts all known secret headers case-insensitively', () => {
+    const out = safeReqSerializer({
+      id: '22',
+      method: 'GET',
+      url: '/probe',
+      headers: {
+        Authorization: SYN_ACCESS_JWT,
+        'Proxy-Authorization': 'Basic syn-proxy-Z8d',
+        Cookie: SYN_COOKIE,
+        'X-API-Key': SYN_API_KEY,
+        'X-Auth-Token': SYN_AUTH_TOKEN,
+        'X-Access-Token': SYN_ACCESS_TOKEN,
+        'X-Refresh-Token': SYN_REFRESH_TOKEN,
+        'X-Csrf-Token': SYN_CSRF_TOKEN,
+        'x_api_key2': 'diagnostic-stays',
+      },
+    } as never);
+    expect(out.headers?.Authorization).toBe(REDACTED);
+    expect(out.headers?.['Proxy-Authorization']).toBe(REDACTED);
+    expect(out.headers?.Cookie).toBe(REDACTED);
+    expect(out.headers?.['X-API-Key']).toBe(REDACTED);
+    expect(out.headers?.['X-Auth-Token']).toBe(REDACTED);
+    expect(out.headers?.['X-Access-Token']).toBe(REDACTED);
+    expect(out.headers?.['X-Refresh-Token']).toBe(REDACTED);
+    expect(out.headers?.['X-Csrf-Token']).toBe(REDACTED);
+    // Ordinary diagnostic headers are untouched (dummy key sanity check).
+    expect(out.headers?.x_api_key2).toBe('diagnostic-stays');
+    assertNoSecretsInLine(
+      { req: out } as LogLine,
+      [
+        SYN_ACCESS_JWT,
+        SYN_COOKIE,
+        SYN_API_KEY,
+        SYN_AUTH_TOKEN,
+        SYN_ACCESS_TOKEN,
+        SYN_REFRESH_TOKEN,
+        SYN_CSRF_TOKEN,
+        'syn-proxy-Z8d',
+      ],
+    );
+  });
 });
 
 describe('safeResSerializer', () => {
@@ -186,6 +233,17 @@ describe('safeResSerializer', () => {
     expect(out.headers?.['content-type']).toBe('application/json');
     expect(out.headers?.['set-cookie']).toBe(REDACTED);
     expect(JSON.stringify(out)).not.toContain('syn-resp-J9');
+  });
+
+  it('redacts set-cookie regardless of header-name casing', () => {
+    const out = safeResSerializer({
+      statusCode: 200,
+      headers: {
+        'Set-Cookie': ['refreshToken=syn-resp-K7'],
+      },
+    } as never);
+    expect(out.headers?.['Set-Cookie']).toBe(REDACTED);
+    expect(JSON.stringify(out)).not.toContain('syn-resp-K7');
   });
 
   it('passes through a res without headers', () => {
@@ -213,7 +271,11 @@ describe('pino redact layer — accidental whole-object logging', () => {
         req: {
           url: '/auth/login',
           body: { password: SYN_PASSWORD, token: SYN_VERIFY_TOKEN },
-          headers: { authorization: SYN_ACCESS_JWT },
+          headers: {
+            authorization: SYN_ACCESS_JWT,
+            'x-api-key': SYN_API_KEY,
+            'x-csrf-token': SYN_CSRF_TOKEN,
+          },
         },
       },
       'whole-object',
@@ -225,7 +287,15 @@ describe('pino redact layer — accidental whole-object logging', () => {
     expect(req.body.password).toBe(REDACTED);
     expect(req.body.token).toBe(REDACTED);
     expect(req.headers.authorization).toBe(REDACTED);
-    assertNoSecretsInLine(entry, [SYN_PASSWORD, SYN_VERIFY_TOKEN, SYN_ACCESS_JWT]);
+    expect(req.headers['x-api-key']).toBe(REDACTED);
+    expect(req.headers['x-csrf-token']).toBe(REDACTED);
+    assertNoSecretsInLine(entry, [
+      SYN_PASSWORD,
+      SYN_VERIFY_TOKEN,
+      SYN_ACCESS_JWT,
+      SYN_API_KEY,
+      SYN_CSRF_TOKEN,
+    ]);
   });
 });
 
@@ -342,5 +412,61 @@ describe('request logging redaction — end to end', () => {
     expect(reqQuery.page).toBe('1');
     expect(String(entry.req?.url)).toContain('foo=bar');
     expect(entry.res?.statusCode).toBe(404);
+  });
+
+  it('does not expose any secret header through the real middleware', async () => {
+    const { app, lines } = createCapturedApp();
+    const secrets = [
+      SYN_ACCESS_JWT,
+      'Basic syn-proxy-01alu',
+      SYN_COOKIE,
+      SYN_API_KEY,
+      SYN_AUTH_TOKEN,
+      SYN_ACCESS_TOKEN,
+      SYN_REFRESH_TOKEN,
+      SYN_CSRF_TOKEN,
+    ];
+
+    const res = await supertest(app)
+      .get('/auth/reset-password/validate')
+      .query({ token: SYN_RESET_TOKEN })
+      .set('Authorization', secrets[0])
+      .set('Proxy-Authorization', secrets[1])
+      .set('Cookie', secrets[2])
+      .set('X-API-Key', secrets[3])
+      .set('X-Auth-Token', secrets[4])
+      .set('X-Access-Token', secrets[5])
+      .set('X-Refresh-Token', secrets[6])
+      .set('X-Csrf-Token', secrets[7])
+      .set('User-Agent', 'diagnostic-agent/1.0')
+      .set('X-Requested-With', 'flux-diagnostics');
+
+    expect(res.status).toBe(200);
+
+    const entry = assertCapturedLine(lines, '/auth/reset-password/validate');
+    const reqHeaders = entry.req?.headers as Record<string, unknown>;
+
+    // Every secret header is logged only as the redaction marker.
+    expect(reqHeaders.authorization).toBe(REDACTED);
+    expect(reqHeaders['proxy-authorization']).toBe(REDACTED);
+    expect(reqHeaders.cookie).toBe(REDACTED);
+    expect(reqHeaders['x-api-key']).toBe(REDACTED);
+    expect(reqHeaders['x-auth-token']).toBe(REDACTED);
+    expect(reqHeaders['x-access-token']).toBe(REDACTED);
+    expect(reqHeaders['x-refresh-token']).toBe(REDACTED);
+    expect(reqHeaders['x-csrf-token']).toBe(REDACTED);
+
+    // Ordinary diagnostic headers and metadata remain available.
+    const reqUrl = String(entry.req?.url);
+    expect(reqUrl).not.toContain(SYN_RESET_TOKEN);
+    expect(reqHeaders['user-agent']).toBe('diagnostic-agent/1.0');
+    expect(reqHeaders['x-requested-with']).toBe('flux-diagnostics');
+    expect(entry.req?.method).toBe('GET');
+    expect(entry.res?.statusCode).toBe(200);
+    expect(typeof entry.responseTime).toBe('number');
+    expect((entry.req as Record<string, unknown>).id).toBeDefined();
+    expect(entry.msg).toBe('request completed');
+
+    assertNoSecretsInLine(entry, secrets);
   });
 });

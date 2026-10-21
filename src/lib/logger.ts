@@ -14,6 +14,11 @@ const redactPaths: string[] = [
   'req.headers.cookie',
   'req.headers["proxy-authorization"]',
   'req.headers["set-cookie"]',
+  'req.headers["x-api-key"]',
+  'req.headers["x-auth-token"]',
+  'req.headers["x-access-token"]',
+  'req.headers["x-refresh-token"]',
+  'req.headers["x-csrf-token"]',
   'res.headers["set-cookie"]',
   'req.query.token',
   'req.query["access_token"]',
@@ -31,10 +36,31 @@ export const pinoRedactOptions = {
 };
 
 /**
- * Names that must never be logged with their real value. Query/header names
- * are matched case-insensitively and with separator characters stripped, so
- * "access-token", "access_token" and "accessToken" all match.
+ * Header names that must never be logged with their real value. Matching is
+ * case-insensitive and separator-insensitive via normalizeName, so
+ * "X-API-Key", "X_Api_Key" and "xapikey" all match. Backend headers in use
+ * are the standard `authorization`/`cookie`; all others are the commonly
+ * used secret-header names, protected proactively.
+ *
+ * Entries must be stored in their normalized form.
  */
+const SENSITIVE_HEADER_KEYS = new Set([
+  'authorization',
+  'cookie',
+  'proxyauthorization',
+  'setcookie',
+  'xapikey',
+  'xauthtoken',
+  'xaccesstoken',
+  'xrefreshtoken',
+  'xcsrftoken',
+]);
+
+/** Query/header names that must never be logged with their real value.
+ * Query keys are matched case-insensitively and with separator characters
+ * stripped, so "access-token", "access_token" and "accessToken" all match.
+ */
+
 const SENSITIVE_QUERY_KEYS = new Set([
   'authorization',
   'apikey',
@@ -45,13 +71,6 @@ const SENSITIVE_QUERY_KEYS = new Set([
   'pwd',
   'secret',
   'sessionid',
-]);
-
-const SENSITIVE_HEADER_KEYS = new Set([
-  'authorization',
-  'cookie',
-  'proxy-authorization',
-  'set-cookie',
 ]);
 
 function normalizeName(name: string): string {
@@ -111,7 +130,7 @@ function redactHeaderValues(
   if (!headers) return headers;
   const out: Record<string, unknown> = {};
   for (const name of Object.keys(headers)) {
-    out[name] = SENSITIVE_HEADER_KEYS.has(name.toLowerCase())
+    out[name] = SENSITIVE_HEADER_KEYS.has(normalizeName(name))
       ? REDACTED
       : headers[name];
   }
