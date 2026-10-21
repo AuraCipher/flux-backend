@@ -1,11 +1,10 @@
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import pinoHttp from 'pino-http';
 import http from 'http';
 import { config } from './config/index.js';
 import { securityConfig } from './config/security.js';
-import { logger } from './lib/logger.js';
+import { logger, createHttpLoggerMiddleware, type Logger } from './lib/logger.js';
 import { validateEnv } from './lib/env-validator.js';
 import { registerRoutes } from './routes/index.js';
 import { notFoundHandler } from './middleware/error/index.js';
@@ -16,7 +15,7 @@ import { auditLoggerMiddleware } from './middleware/audit/audit-logger.js';
 import { errorSanitizer } from './middleware/error/error-sanitizer.js';
 import { createWsServer } from './ws/ws-server.js';
 
-export function createApp(): express.Application {
+export function createApp(requestLogger: Logger = logger): express.Application {
   const app = express();
 
   // 1. Security headers FIRST
@@ -34,8 +33,8 @@ export function createApp(): express.Application {
   // 3. Global rate limiter (skips /health)
   app.use(globalRateLimit);
 
-  // 4. Request logging
-  app.use(pinoHttp({ logger }));
+  // 4. Request logging (redacts tokens/credentials — see src/lib/logger.ts)
+  app.use(createHttpLoggerMiddleware(requestLogger));
 
   // 5. Body limits
   app.use(bodyLimit);
