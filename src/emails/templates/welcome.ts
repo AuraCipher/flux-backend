@@ -44,10 +44,10 @@ export function welcomeEmailHtml(
                     <td class="hero-art stack" valign="middle" style="width:48%;">
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:transparent;">
                         <tr>
-                          <td align="center" style="padding:0;">
-                            <div style="display:inline-block; width:100%; max-width:270px; background:#050b12; border:1px solid rgba(255,255,255,0.06); border-radius:22px; box-shadow:0 18px 28px rgba(15,23,42,0.10); overflow:hidden; transform:rotate(-5deg); -webkit-transform:rotate(-5deg);">
-                              <div style="height:220px; overflow:hidden; background:#050b12;">
-                                <img src="${heroImage}" alt="Flux dark chat interface" width="270" style="display:block; width:270px; max-width:100%; height:auto; margin:0 auto; object-fit:cover; object-position:center 0; transform:scale(1.16) translateY(-7%); -webkit-transform:scale(1.16) translateY(-7%);">
+                          <td align="center" style="padding:4px 0 8px;">
+                            <div style="display:inline-block; width:100%; max-width:250px; background:#050b12; border:1px solid rgba(255,255,255,0.06); border-radius:22px; box-shadow:0 18px 28px rgba(15,23,42,0.10); overflow:hidden;">
+                              <div style="height:250px; overflow:hidden; background:#050b12;">
+                                <img src="${heroImage}" alt="Flux app preview" width="230" style="display:block; width:230px; max-width:100%; height:auto; margin:-55px auto 0; border:0;">
                               </div>
                             </div>
                           </td>
