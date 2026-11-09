@@ -138,17 +138,21 @@ describe('Email templates', () => {
       });
     });
 
-    it('all templates should share the same 640px card container', () => {
+    it('all templates should share the same fluid flat container', () => {
       renderAll().forEach((html) => {
-        expect(html).toContain('width:640px; max-width:640px;');
-        expect(html).toContain('border-radius:26px');
+        expect(html).toContain('width:100%; max-width:640px;');
+        // No card chrome — flat full-bleed design.
+        expect(html).not.toContain('border-radius:26px');
+        expect(html).not.toContain('box-shadow:0 12px');
+        expect(html).not.toContain('#eceff3');
+        expect(html).not.toContain('#f4f5f7');
       });
     });
 
-    it('all templates should share the same page background and card surface', () => {
+    it('all templates should share the same flat white page', () => {
       renderAll().forEach((html) => {
-        expect(html).toContain('background:#f4f5f7');
-        expect(html).toContain('border:1px solid #eceff3');
+        expect(html).toContain('background:#ffffff');
+        expect(html).toContain('border-bottom:1px solid #eef2f6');
       });
     });
 

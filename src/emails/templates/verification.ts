@@ -17,7 +17,7 @@ export function verificationEmailHtml(
 
   const content = `
             <tr>
-              <td class="mobile-padding" style="padding:28px 30px 8px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:28px 30px 8px; background:${emailTokens.contentBg};">
                 ${sectionEyebrow('Email verification')}
                 ${sectionHeadline("Confirm it's you.")}
                 <p style="margin:0 0 22px; font-size:15px; line-height:24px; color:${emailTokens.body};">
@@ -29,7 +29,7 @@ export function verificationEmailHtml(
             </tr>
 
             <tr>
-              <td class="mobile-padding" style="padding:16px 30px 8px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:16px 30px 8px; background:${emailTokens.contentBg};">
                 <p style="margin:0; font-size:13px; line-height:20px; color:${emailTokens.muted};">
                   This link expires in <strong style="color:${emailTokens.ink};">24 hours</strong> and works only once.
                 </p>
@@ -37,7 +37,7 @@ export function verificationEmailHtml(
             </tr>
 
             <tr>
-              <td class="mobile-padding" style="padding:14px 30px 26px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:14px 30px 26px; background:${emailTokens.contentBg};">
                 ${infoBox(`If you didn't create an account, you can safely ignore this email — no changes have been made.`)}
               </td>
             </tr>`;

@@ -16,7 +16,7 @@ export function welcomeEmailHtml(
 
   const content = `
             <tr>
-              <td class="mobile-padding" style="padding:20px 30px 12px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:20px 30px 12px; background:${emailTokens.contentBg};">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td class="hero-copy stack" valign="middle" style="width:52%; padding-right:16px;">
@@ -60,7 +60,7 @@ export function welcomeEmailHtml(
             </tr>
 
             <tr>
-              <td class="mobile-padding" style="padding:10px 30px 18px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:10px 30px 18px; background:${emailTokens.contentBg};">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid ${emailTokens.sectionBorder}; border-bottom:1px solid ${emailTokens.sectionBorder}; background:#fafbfc;">
                   <tr>
                     <td class="feature-cell" width="33.33%" valign="top" style="width:33.33%; padding:18px 14px 16px; border-right:1px solid ${emailTokens.sectionBorder};">
@@ -81,7 +81,7 @@ export function welcomeEmailHtml(
             </tr>
 
             <tr>
-              <td class="mobile-padding" style="padding:0 30px 22px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:0 30px 22px; background:${emailTokens.contentBg};">
                 ${infoBox(
                   `Welcome to the Flux family.<br>\n                      <span style="font-weight:700; color:${emailTokens.ctaBg};">— The Flux Team</span>`,
                 )}

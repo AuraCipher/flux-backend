@@ -16,7 +16,7 @@ export function passwordResetEmailHtml(
 
   const content = `
             <tr>
-              <td class="mobile-padding" style="padding:28px 30px 8px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:28px 30px 8px; background:${emailTokens.contentBg};">
                 ${sectionEyebrow('Password reset')}
                 ${sectionHeadline('New password,<br>coming up.')}
                 <p style="margin:0 0 22px; font-size:15px; line-height:24px; color:${emailTokens.body};">
@@ -28,7 +28,7 @@ export function passwordResetEmailHtml(
             </tr>
 
             <tr>
-              <td class="mobile-padding" style="padding:16px 30px 8px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:16px 30px 8px; background:${emailTokens.contentBg};">
                 <p style="margin:0; font-size:13px; line-height:20px; color:${emailTokens.muted};">
                   This link expires in <strong style="color:${emailTokens.ink};">15 minutes</strong> and works only once.
                 </p>
@@ -36,7 +36,7 @@ export function passwordResetEmailHtml(
             </tr>
 
             <tr>
-              <td class="mobile-padding" style="padding:14px 30px 26px; background:${emailTokens.cardBg};">
+              <td class="mobile-padding" style="padding:14px 30px 26px; background:${emailTokens.contentBg};">
                 ${infoBox(`If you didn't request this, you can safely ignore this email — your current password stays unchanged.`)}
               </td>
             </tr>`;

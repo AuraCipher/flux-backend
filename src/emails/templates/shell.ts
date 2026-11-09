@@ -3,11 +3,13 @@ import type { TemplateOptions } from './types.js';
 /**
  * Shared design tokens for every transactional Flux email.
  * Change a token here and all templates follow — consistency by construction.
+ *
+ * Design language: flat, full-bleed white — no card, no gutters. Structure
+ * comes from hairline rules and the shared header/footer chrome.
  */
 export const emailTokens = {
-  pageBg: '#f4f5f7',
-  cardBg: '#ffffff',
-  cardBorder: '#eceff3',
+  pageBg: '#ffffff',
+  contentBg: '#ffffff',
   ink: '#111827',
   body: '#475467',
   muted: '#7b8797',
@@ -77,8 +79,10 @@ export function sectionEyebrow(text: string): string {
 }
 
 /**
- * Shared document shell: doctype, head, styles, 640px card, header row and
- * footer row. Templates pass only their content — chrome stays identical.
+ * Shared document shell: doctype, head, styles, fluid white layout, header
+ * row and footer row. Templates pass only their content — chrome stays
+ * identical. No card: the email runs edge-to-edge on white, capped at 640px
+ * of readable measure, with hairline rules instead of borders and shadows.
  */
 export function transactionalEmailHtml(
   content: ShellContent,
@@ -147,11 +151,11 @@ export function transactionalEmailHtml(
   <body style="margin:0; padding:0; background:${t.pageBg}; font-family:Arial, Helvetica, sans-serif; color:${t.ink}; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${t.pageBg}; width:100%;">
       <tr>
-        <td align="center" style="padding:32px 16px;">
-          <!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-          <table role="presentation" class="container" width="640" cellpadding="0" cellspacing="0" border="0" style="width:640px; max-width:640px; background:${t.cardBg}; border:1px solid ${t.cardBorder}; border-radius:26px; overflow:hidden; box-shadow:0 12px 24px rgba(15,23,42,0.04);">
+        <td align="center">
+          <!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
+          <table role="presentation" class="container" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:640px; background:${t.contentBg};">
             <tr>
-              <td style="padding:20px 30px 10px; background:${t.cardBg};">
+              <td class="mobile-padding" style="padding:20px 30px 16px; background:${t.contentBg}; border-bottom:1px solid ${t.sectionBorder};">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td style="font-size:12px; line-height:18px; letter-spacing:2px; font-weight:700; color:${t.headerKicker}; text-transform:uppercase;">
@@ -168,7 +172,7 @@ export function transactionalEmailHtml(
             ${content.content}
 
             <tr>
-              <td style="padding:18px 30px 24px; background:${t.footerBg}; border-top:1px solid ${t.infoBorder};">
+              <td class="mobile-padding" style="padding:18px 30px 24px; background:${t.footerBg}; border-top:1px solid ${t.infoBorder};">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td valign="middle" style="font-size:11px; line-height:18px; letter-spacing:1.8px; text-transform:uppercase; color:${t.ink}; font-weight:700;">
