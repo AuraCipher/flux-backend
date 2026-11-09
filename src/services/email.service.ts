@@ -22,7 +22,7 @@ let _resend: Resend | null = null;
 
 function getResend(): Resend | null {
   if (_resend) return _resend;
-  const apiKey = process.env.RESEND_API_KEY;
+  const apiKey = config.resendApiKey;
   if (!apiKey) {
     logger.warn('Email: RESEND_API_KEY not set — emails will be logged to console only');
     return null;
@@ -45,11 +45,13 @@ export function frontendUrlProductionWarning(
 class EmailService {
   private readonly from: string;
   private readonly frontendUrl: string;
+  private readonly webUrl: string;
 
   constructor() {
     // RESEND_FROM overrides legacy SMTP_FROM
-    this.from = process.env.RESEND_FROM || config.smtpFrom || 'Flux <noreply@flux.app>';
+    this.from = config.resendFrom || config.smtpFrom || 'Flux <noreply@flux.app>';
     this.frontendUrl = config.frontendUrl;
+    this.webUrl = config.webUrl;
     const warning = frontendUrlProductionWarning(config.nodeEnv, this.frontendUrl);
     if (warning) {
       logger.warn({ frontendUrl: this.frontendUrl }, warning);
@@ -104,7 +106,10 @@ class EmailService {
   }
 
   async sendWelcomeEmail(to: string, username: string): Promise<SendResult> {
-    const html = welcomeEmailHtml(username, { frontendUrl: this.frontendUrl });
+    const html = welcomeEmailHtml(username, {
+      frontendUrl: this.frontendUrl,
+      webUrl: this.webUrl,
+    });
     return this.sendMail(to, 'Welcome to Flux!', html);
   }
 }

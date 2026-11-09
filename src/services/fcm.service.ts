@@ -1,4 +1,5 @@
 import { logger } from '../lib/logger.js';
+import { config } from '../config/index.js';
 import { db } from '../db/index.js';
 import { fcmTokens, conversationMembers, users } from '../db/schema/index.js';
 import { eq, and, ne, isNull } from 'drizzle-orm';
@@ -20,7 +21,7 @@ let messagingInstance: any = null;
 async function getMessaging() {
   if (messagingInstance) return messagingInstance;
 
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const raw = config.firebaseServiceAccountJson;
   if (!raw) {
     // No credentials set — push notifications silently disabled
     return null;

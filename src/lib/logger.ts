@@ -1,6 +1,7 @@
 import pino from 'pino';
 import pinoHttp, { HttpLogger, type Options } from 'pino-http';
 import type { SerializedRequest, SerializedResponse } from 'pino-std-serializers';
+import env from '../config/env.js';
 
 export type Logger = pino.Logger;
 
@@ -190,9 +191,9 @@ export function createHttpLoggerMiddleware(
 }
 
 export const logger = pino({
-  level: process.env.LOG_LEVEL || 'info',
+  level: env.LOG_LEVEL,
   transport:
-    process.env.NODE_ENV !== 'production'
+    env.NODE_ENV !== 'production'
       ? { target: 'pino-pretty', options: { colorize: true } }
       : undefined,
   redact: pinoRedactOptions,

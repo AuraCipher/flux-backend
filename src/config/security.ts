@@ -1,15 +1,17 @@
+import env from './env.js';
+
 export const securityConfig = {
   // Rate Limiting
-  rateLimitWindowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10),
-  rateLimitMax: parseInt(process.env.RATE_LIMIT_MAX || '100', 10),
+  rateLimitWindowMs: parseInt(env.RATE_LIMIT_WINDOW_MS, 10),
+  rateLimitMax: parseInt(env.RATE_LIMIT_MAX, 10),
 
   // Body Limits
-  maxBodySize: process.env.MAX_BODY_SIZE || '100kb',
+  maxBodySize: env.MAX_BODY_SIZE,
   maxJsonDepth: 10,
 
   // CORS
-  corsOrigins: process.env.CORS_ORIGINS
-    ? process.env.CORS_ORIGINS.split(',').map((s) => s.trim())
+  corsOrigins: env.CORS_ORIGINS
+    ? env.CORS_ORIGINS.split(',').map((s) => s.trim())
     : ['http://localhost:3000', 'http://localhost:8080'],
   corsMaxAge: 600,
 
@@ -32,5 +34,5 @@ export const securityConfig = {
   } as Record<string, string[]>,
 
   // Audit
-  auditLogEnabled: process.env.AUDIT_LOG_ENABLED !== 'false',
+  auditLogEnabled: env.AUDIT_LOG_ENABLED !== 'false',
 };

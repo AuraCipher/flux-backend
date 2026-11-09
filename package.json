@@ -14,6 +14,7 @@
     "format": "prettier --write src/",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
+    "db:fresh": "tsx src/db/fresh.ts",
     "db:push": "drizzle-kit push"
   },
   "repository": {

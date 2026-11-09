@@ -25,7 +25,7 @@ export class CryptoService {
 
   generateRefreshToken(payload: TokenPayload): string {
     const secret =
-      process.env.JWT_REFRESH_SECRET || config.jwtSecret + '-refresh';
+      config.jwtRefreshSecret || config.jwtSecret + '-refresh';
     return jwt.sign(payload, secret, { expiresIn: REFRESH_TOKEN_EXPIRY });
   }
 
@@ -43,7 +43,7 @@ export class CryptoService {
 
   verifyRefreshToken(token: string): TokenPayload {
     const secret =
-      process.env.JWT_REFRESH_SECRET || config.jwtSecret + '-refresh';
+      config.jwtRefreshSecret || config.jwtSecret + '-refresh';
     try {
       const payload = jwt.verify(token, secret) as TokenPayload;
       return payload;
