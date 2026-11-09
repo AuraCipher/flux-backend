@@ -16,10 +16,7 @@ export const emailTokens = {
   faint: '#8a93a3',
   headerKicker: '#6b7280',
   ctaBg: '#101828',
-  infoBg: '#f7f9fb',
-  infoBorder: '#edf2f6',
   sectionBorder: '#eef2f6',
-  footerBg: '#f8fafc',
   footerText: '#7a8799',
   link: '#4c8dff',
 } as const;
@@ -53,11 +50,14 @@ export function ctaButton(href: string, label: string): string {
                       </table>`;
 }
 
-/** Soft info panel for secondary notes (expiry, safety hints). */
+/**
+ * Flat info note — a hairline rule and plain text. No panel, no box:
+ * the rule does the separating, consistent with the shell's language.
+ */
 export function infoBox(html: string): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${emailTokens.infoBg}; border:1px solid ${emailTokens.infoBorder}; border-radius:16px;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid ${emailTokens.sectionBorder};">
                   <tr>
-                    <td style="padding:16px 20px; font-size:13px; line-height:22px; color:${emailTokens.body};">
+                    <td style="padding:16px 0 0; font-size:13px; line-height:22px; color:${emailTokens.body};">
                       ${html}
                     </td>
                   </tr>
@@ -172,7 +172,7 @@ export function transactionalEmailHtml(
             ${content.content}
 
             <tr>
-              <td class="mobile-padding" style="padding:18px 30px 24px; background:${t.footerBg}; border-top:1px solid ${t.infoBorder};">
+              <td class="mobile-padding" style="padding:18px 30px 24px; background:${t.contentBg}; border-top:1px solid ${t.sectionBorder};">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td valign="middle" style="font-size:11px; line-height:18px; letter-spacing:1.8px; text-transform:uppercase; color:${t.ink}; font-weight:700;">
@@ -180,9 +180,9 @@ export function transactionalEmailHtml(
                     </td>
                     <td align="right" valign="middle" style="font-size:10px; line-height:16px; color:${t.footerText};">
                       © ${year} Flux<br>
-                      <a href="${appUrl}" style="color:${t.link}; text-decoration:none;">Preferences</a>
+                      <a href="${appUrl}" style="color:${t.footerText}; text-decoration:none;">Preferences</a>
                       &nbsp;&nbsp;·&nbsp;&nbsp;
-                      <a href="${appUrl}" style="color:${t.link}; text-decoration:none;">Support</a>
+                      <a href="${appUrl}" style="color:${t.footerText}; text-decoration:none;">Support</a>
                     </td>
                   </tr>
                 </table>

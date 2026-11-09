@@ -173,10 +173,12 @@ describe('Email templates', () => {
       });
     });
 
-    it('all templates should share the same info panel styling', () => {
+    it('all templates should share the same flat info note, no panel chrome', () => {
       renderAll().forEach((html) => {
-        expect(html).toContain('background:#f7f9fb');
-        expect(html).toContain('border-radius:16px');
+        expect(html).toContain('border-top:1px solid #eef2f6');
+        expect(html).not.toContain('background:#f7f9fb');
+        expect(html).not.toContain('border-radius:16px');
+        expect(html).not.toContain('background:#f8fafc');
       });
     });
   });
