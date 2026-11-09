@@ -26,6 +26,10 @@ router.post(
   async (req, res, next) => {
     try {
       const { token, password } = req.body;
+      // Welcome email is only sent when verification completes through the
+      // full flow: link + correct password (proves the verifier is the
+      // account owner, not a malicious token holder).
+      let passwordConfirmed = false;
 
       // Look up the verification token
       const [verification] = await db
@@ -96,6 +100,8 @@ router.post(
           });
           return;
         }
+
+        passwordConfirmed = true;
       }
 
       // Execute in transaction — mark token used + verify user
@@ -115,6 +121,29 @@ router.post(
         { userId: verification.userId },
         'Email verified successfully',
       );
+
+      // Welcome email — sent only when the full completion flow happened
+      // (link + correct password). Fire-and-forget: the response must not
+      // wait on Resend.
+      const [verifiedUser] = await db
+        .select({
+          email: users.email,
+          username: users.username,
+        })
+        .from(users)
+        .where(eq(users.id, verification.userId))
+        .limit(1);
+
+      if (passwordConfirmed && verifiedUser) {
+        emailService
+          .sendWelcomeEmail(verifiedUser.email, verifiedUser.username)
+          .catch((err: Error) =>
+            logger.error(
+              { err, userId: verification.userId },
+              'Failed to send welcome email',
+            ),
+          );
+      }
 
       res.json({
         success: true,
