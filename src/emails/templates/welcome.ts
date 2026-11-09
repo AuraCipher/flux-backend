@@ -45,10 +45,8 @@ export function welcomeEmailHtml(
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:transparent;">
                         <tr>
                           <td align="center" style="padding:4px 0 8px;">
-                            <div style="display:inline-block; width:100%; max-width:250px; background:#050b12; border:1px solid rgba(255,255,255,0.06); border-radius:22px; box-shadow:0 18px 28px rgba(15,23,42,0.10); overflow:hidden;">
-                              <div style="height:250px; overflow:hidden; background:#050b12;">
-                                <img src="${heroImage}" alt="Flux app preview" width="230" style="display:block; width:230px; max-width:100%; height:auto; margin:-55px auto 0; border:0;">
-                              </div>
+                            <div style="height:250px; overflow:hidden;">
+                              <img src="${heroImage}" alt="Flux app preview" width="230" style="display:block; width:230px; max-width:100%; height:auto; margin:-55px auto 0; border:0;">
                             </div>
                           </td>
                         </tr>
@@ -60,19 +58,19 @@ export function welcomeEmailHtml(
             </tr>
 
             <tr>
-              <td class="mobile-padding" style="padding:10px 30px 18px; background:${emailTokens.contentBg};">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid ${emailTokens.sectionBorder}; border-bottom:1px solid ${emailTokens.sectionBorder}; background:#fafbfc;">
+              <td class="mobile-padding" style="padding:6px 30px 18px; background:${emailTokens.contentBg};">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td class="feature-cell" width="33.33%" valign="top" style="width:33.33%; padding:18px 14px 16px; border-right:1px solid ${emailTokens.sectionBorder};">
-                      <div style="font-size:10px; line-height:15px; letter-spacing:1.8px; color:#8ea1ba; text-transform:uppercase; font-weight:700; margin-bottom:8px;">Chat</div>
+                    <td class="feature-cell" width="33.33%" align="center" valign="top" style="width:33.33%; padding:12px 10px;">
+                      <div style="font-size:10px; line-height:15px; letter-spacing:1.8px; color:${emailTokens.muted}; text-transform:uppercase; font-weight:700; margin-bottom:6px;">Chat</div>
                       <div style="font-size:13px; line-height:20px; color:${emailTokens.ink}; font-weight:700;">Simple &amp; focused</div>
                     </td>
-                    <td class="feature-cell" width="33.33%" valign="top" style="width:33.33%; padding:18px 14px 16px; border-right:1px solid ${emailTokens.sectionBorder};">
-                      <div style="font-size:10px; line-height:15px; letter-spacing:1.8px; color:#8ea1ba; text-transform:uppercase; font-weight:700; margin-bottom:8px;">People</div>
+                    <td class="feature-cell" width="33.33%" align="center" valign="top" style="width:33.33%; padding:12px 10px;">
+                      <div style="font-size:10px; line-height:15px; letter-spacing:1.8px; color:${emailTokens.muted}; text-transform:uppercase; font-weight:700; margin-bottom:6px;">People</div>
                       <div style="font-size:13px; line-height:20px; color:${emailTokens.ink}; font-weight:700;">Always close</div>
                     </td>
-                    <td class="feature-cell" width="33.33%" valign="top" style="width:33.33%; padding:18px 14px 16px;">
-                      <div style="font-size:10px; line-height:15px; letter-spacing:1.8px; color:#8ea1ba; text-transform:uppercase; font-weight:700; margin-bottom:8px;">AI</div>
+                    <td class="feature-cell" width="33.33%" align="center" valign="top" style="width:33.33%; padding:12px 10px;">
+                      <div style="font-size:10px; line-height:15px; letter-spacing:1.8px; color:${emailTokens.muted}; text-transform:uppercase; font-weight:700; margin-bottom:6px;">AI</div>
                       <div style="font-size:13px; line-height:20px; color:${emailTokens.ink}; font-weight:700;">By your side</div>
                     </td>
                   </tr>
@@ -101,11 +99,7 @@ export function welcomeEmailHtml(
         .feature-cell {
           display: block !important;
           width: 100% !important;
-          border-right: 0 !important;
-          border-bottom: 1px solid ${emailTokens.sectionBorder} !important;
-        }
-        .feature-cell:last-child {
-          border-bottom: 0 !important;
+          padding: 8px 0 !important;
         }
   `;
 
