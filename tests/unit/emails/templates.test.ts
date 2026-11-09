@@ -37,13 +37,13 @@ describe('Email templates', () => {
     it('should contain responsive @media queries for mobile', () => {
       const html = verificationEmailHtml('token', options);
       expect(html).toContain('@media only screen');
-      expect(html).toContain('max-width: 600px');
-      expect(html).toContain('.email-button');
+      expect(html).toContain('max-width: 640px');
+      expect(html).toContain('.cta');
     });
 
     it('should have fluid container with max-width constraint', () => {
       const html = verificationEmailHtml('token', options);
-      expect(html).toContain('max-width:600px');
+      expect(html).toContain('max-width:640px');
       expect(html).toMatch(/width="?100%"?/);
     });
 
@@ -52,10 +52,10 @@ describe('Email templates', () => {
       expect(html).toContain('-webkit-text-size-adjust:100%');
     });
 
-    it('should have touch-friendly button sizing', () => {
+    it('should use the shared CTA button sizing', () => {
       const html = verificationEmailHtml('token', options);
-      expect(html).toContain('padding:14px');
-      expect(html).toContain('font-size:16px');
+      expect(html).toContain('padding:13px 22px');
+      expect(html).toContain('font-size:13px');
     });
   });
 
@@ -102,48 +102,78 @@ describe('Email templates', () => {
     });
   });
 
-  it('all templates should be valid HTML with doctype', () => {
-    const verification = verificationEmailHtml('tok', options);
-    const reset = passwordResetEmailHtml('tok', options);
-    const welcome = welcomeEmailHtml('user', options);
+  describe('cross-template consistency', () => {
+    const renderAll = () => [
+      verificationEmailHtml('tok', options),
+      passwordResetEmailHtml('tok', options),
+      welcomeEmailHtml('user', options),
+    ];
 
-    [verification, reset, welcome].forEach((html) => {
-      expect(html.trim().startsWith('<!DOCTYPE html>')).toBe(true);
+    it('all templates should be valid HTML with doctype', () => {
+      renderAll().forEach((html) => {
+        expect(html.trim().startsWith('<!DOCTYPE html>')).toBe(true);
+      });
     });
-  });
 
-  it('all templates should include responsive @media queries', () => {
-    const verification = verificationEmailHtml('tok', options);
-    const reset = passwordResetEmailHtml('tok', options);
-    const welcome = welcomeEmailHtml('user', options);
-
-    [verification, reset, welcome].forEach((html) => {
-      expect(html).toContain('@media only screen');
-      expect(html).toContain('max-width:');
-      expect(html).toMatch(/width="?100%"?/);
-      expect(html).toContain('-webkit-text-size-adjust');
+    it('all templates should include responsive @media queries', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('@media only screen');
+        expect(html).toContain('max-width:');
+        expect(html).toMatch(/width="?100%"?/);
+        expect(html).toContain('-webkit-text-size-adjust');
+      });
     });
-  });
 
-  it('all templates should have iOS viewport meta tag', () => {
-    const verification = verificationEmailHtml('tok', options);
-    const reset = passwordResetEmailHtml('tok', options);
-    const welcome = welcomeEmailHtml('user', options);
-
-    [verification, reset, welcome].forEach((html) => {
-      expect(html).toContain('x-apple-disable-message-reformatting');
-      expect(html).toContain('viewport');
+    it('all templates should have iOS viewport meta tag', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('x-apple-disable-message-reformatting');
+        expect(html).toContain('viewport');
+      });
     });
-  });
 
-  it('all templates should have MSO conditional wrapping for Outlook', () => {
-    const verification = verificationEmailHtml('tok', options);
-    const reset = passwordResetEmailHtml('tok', options);
-    const welcome = welcomeEmailHtml('user', options);
+    it('all templates should have MSO conditional wrapping for Outlook', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('<!--[if mso]>');
+        expect(html).toContain('<![endif]-->');
+      });
+    });
 
-    [verification, reset, welcome].forEach((html) => {
-      expect(html).toContain('<!--[if mso]>');
-      expect(html).toContain('<![endif]-->');
+    it('all templates should share the same 640px card container', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('width:640px; max-width:640px;');
+        expect(html).toContain('border-radius:26px');
+      });
+    });
+
+    it('all templates should share the same page background and card surface', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('background:#f4f5f7');
+        expect(html).toContain('border:1px solid #eceff3');
+      });
+    });
+
+    it('all templates should share the same dark CTA treatment', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('bgcolor="#101828"');
+        expect(html).toContain('padding:13px 22px');
+        expect(html).toContain('border-radius:12px');
+      });
+    });
+
+    it('all templates should share the same header and footer chrome', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('Preferences');
+        expect(html).toContain('Support');
+        expect(html).toContain(`© ${new Date().getFullYear()} Flux`);
+        expect(html).toContain('letter-spacing:2px');
+      });
+    });
+
+    it('all templates should share the same info panel styling', () => {
+      renderAll().forEach((html) => {
+        expect(html).toContain('background:#f7f9fb');
+        expect(html).toContain('border-radius:16px');
+      });
     });
   });
 });
