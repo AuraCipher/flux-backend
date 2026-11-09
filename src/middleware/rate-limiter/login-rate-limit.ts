@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../../types/errors.js';
+import { logger } from '../../lib/logger.js';
+
+const log = logger.child({ module: 'rate-limit' });
 
 interface FailureEntry {
   count: number;
@@ -79,6 +82,14 @@ export function loginRateLimit(
         e.count++;
         if (e.count >= MAX_FAILURES) {
           e.lockedUntil = now + LOCKOUT_MS;
+          log.warn(
+            {
+              ip: key,
+              failures: e.count,
+              lockoutSeconds: Math.round(LOCKOUT_MS / 1000),
+            },
+            'Login rate limit: IP locked out — subsequent logins from this IP will be blocked',
+          );
         }
       }
     } else if (res.statusCode === 200) {

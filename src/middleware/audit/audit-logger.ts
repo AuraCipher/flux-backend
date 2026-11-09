@@ -16,6 +16,7 @@ export type AuditEventType =
   | 'EMAIL_VERIFICATION'
   | 'FORGOT_PASSWORD'
   | 'RESET_PASSWORD'
+  | 'RATE_LIMITED'
   | 'FAILED_AUTH';
 
 export interface AuditEvent {
@@ -75,6 +76,10 @@ function findAuthEvent(
   if (!match) return null;
 
   if (status >= 200 && status < 300) return match.successEvent;
+  // 429 = blocked by a rate limiter, the handler never ran — this is NOT a
+  // login failure (wrong password); log it distinctly so the terminal shows
+  // "blocked" instead of a stream of LOGIN_FAILURE during a lockout.
+  if (status === 429) return 'RATE_LIMITED';
   if (match.failureEvent && status >= 400 && status < 500)
     return match.failureEvent;
   if (!match.failureEvent && status >= 400 && status < 500)
