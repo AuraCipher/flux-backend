@@ -5,8 +5,9 @@ import dotenv from 'dotenv';
 // Which file is loaded depends on the environment the app starts in:
 //
 //   NODE_ENV=production  →  `.env` only           (production values)
-//   NODE_ENV=test        →  `.env` then `.env.local` as fallback only
-//                           (vitest provides test env inline — files never override it)
+//   NODE_ENV=test        →  no files at all — vitest.config.ts provides the
+//                           full inline env, so tests never touch .env* files
+//                           or the network
 //   anything else (dev)  →  `.env` (base) + `.env.local` (local dev — wins)
 //
 // `override: true` on `.env.local` makes local dev values beat everything,
@@ -15,10 +16,7 @@ import dotenv from 'dotenv';
 
 if (process.env.NODE_ENV === 'production') {
   dotenv.config({ path: '.env' });
-} else if (process.env.NODE_ENV === 'test') {
-  dotenv.config({ path: '.env' });
-  dotenv.config({ path: '.env.local' });
-} else {
+} else if (process.env.NODE_ENV !== 'test') {
   dotenv.config({ path: '.env' });
   dotenv.config({ path: '.env.local', override: true });
 }
@@ -121,9 +119,16 @@ if (data.NODE_ENV === 'production') {
     }
   }
 
+  // Reject known placeholder connection strings (valid URL, fake creds)
+  if (data.DATABASE_URL.includes('user:password@') || data.DATABASE_URL.includes('@host:')) {
+    errors.push('DATABASE_URL still contains a placeholder value. Set the real production connection string.');
+  }
+
   // Non-fatal production warnings
   if (!data.RESEND_API_KEY) {
     warnings.push('RESEND_API_KEY is not set — emails will only be logged to the console.');
+  } else if (data.RESEND_API_KEY === 're_xxxxxxxxxxxx') {
+    warnings.push('RESEND_API_KEY is still the placeholder value — real emails will fail.');
   }
   if (data.FRONTEND_URL && /localhost|127\.0\.0\.1/i.test(data.FRONTEND_URL)) {
     warnings.push(

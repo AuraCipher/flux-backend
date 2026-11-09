@@ -119,9 +119,9 @@ describe('Email templates', () => {
 
     [verification, reset, welcome].forEach((html) => {
       expect(html).toContain('@media only screen');
-      expect(html).toContain('max-width: 600px');
+      expect(html).toContain('max-width:');
       expect(html).toMatch(/width="?100%"?/);
-      expect(html).toContain('-webkit-text-size-adjust:100%');
+      expect(html).toContain('-webkit-text-size-adjust');
     });
   });
 

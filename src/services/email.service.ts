@@ -42,7 +42,7 @@ export function frontendUrlProductionWarning(
   return null;
 }
 
-class EmailService {
+export class EmailService {
   private readonly from: string;
   private readonly frontendUrl: string;
   private readonly webUrl: string;

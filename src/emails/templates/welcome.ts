@@ -14,7 +14,7 @@ export function welcomeEmailHtml(
   const heroImage = joinUrl(webUrl, '/flux-app-tilt.png');
   const year = new Date().getFullYear();
 
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -44,7 +44,7 @@ export function welcomeEmailHtml(
       a {
         text-decoration: none;
       }
-      @media screen and (max-width: 640px) {
+      @media only screen and (max-width: 640px) {
         .container {
           width: 100% !important;
         }
@@ -90,6 +90,7 @@ export function welcomeEmailHtml(
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f5f7; width:100%;">
       <tr>
         <td align="center" style="padding:32px 16px;">
+          <!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
           <table role="presentation" class="container" width="640" cellpadding="0" cellspacing="0" border="0" style="width:640px; max-width:640px; background:#ffffff; border:1px solid #eceff3; border-radius:26px; overflow:hidden; box-shadow:0 12px 24px rgba(15,23,42,0.04);">
             <tr>
               <td style="padding:20px 30px 10px; background:#ffffff;">
@@ -118,7 +119,7 @@ export function welcomeEmailHtml(
                         Your space<br>is ready.
                       </div>
                       <p style="margin:0 0 18px; font-size:15px; line-height:24px; color:#475467;">
-                        Hi <strong style="color:#111827;">${username}</strong>, your Flux account is live. Start your next conversation and enjoy a calmer space to stay close.
+                        Hi <strong style="color:#111827;">@${username}</strong>, your Flux account is live. Start your next conversation and enjoy a calmer space to stay close.
                       </p>
 
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="button-wrap" style="margin-bottom:4px;">
@@ -202,6 +203,7 @@ export function welcomeEmailHtml(
               </td>
             </tr>
           </table>
+          <!--[if mso]></td></tr></table><![endif]-->
         </td>
       </tr>
     </table>
