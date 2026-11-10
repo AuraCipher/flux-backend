@@ -50,7 +50,7 @@ describe('POST /auth/verify-email', () => {
 
     const res = await supertest(app)
       .post('/auth/verify-email')
-      .send({ token });
+      .send({ token, password: TEST_PASSWORD });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -69,12 +69,14 @@ describe('POST /auth/verify-email', () => {
     const { token } = await createUnverifiedUser();
 
     // First use — succeeds
-    await supertest(app).post('/auth/verify-email').send({ token });
+    await supertest(app)
+      .post('/auth/verify-email')
+      .send({ token, password: TEST_PASSWORD });
 
     // Second use — fails
     const res = await supertest(app)
       .post('/auth/verify-email')
-      .send({ token });
+      .send({ token, password: TEST_PASSWORD });
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('TOKEN_USED');
   });
@@ -92,7 +94,7 @@ describe('POST /auth/verify-email', () => {
 
     const res = await supertest(app)
       .post('/auth/verify-email')
-      .send({ token: expiredToken });
+      .send({ token: expiredToken, password: TEST_PASSWORD });
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('TOKEN_EXPIRED');
@@ -101,7 +103,7 @@ describe('POST /auth/verify-email', () => {
   it('should reject non-existent token', async () => {
     const res = await supertest(app)
       .post('/auth/verify-email')
-      .send({ token: 'non-existent-token' });
+      .send({ token: 'non-existent-token', password: TEST_PASSWORD });
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('INVALID_TOKEN');
@@ -120,7 +122,9 @@ describe('POST /auth/verify-email', () => {
     const { user, token } = await createUnverifiedUser();
 
     // Verify
-    await supertest(app).post('/auth/verify-email').send({ token });
+    await supertest(app)
+      .post('/auth/verify-email')
+      .send({ token, password: TEST_PASSWORD });
 
     // Check DB — user is verified
     const [verifiedUser] = await db
@@ -157,14 +161,14 @@ describe('POST /auth/verify-email', () => {
     expect(res.body.code).toBe('INVALID_PASSWORD');
   });
 
-  it('should verify without password (backward compat)', async () => {
+  it('should reject missing password (password is required)', async () => {
     const { token } = await createUnverifiedUser();
 
     const res = await supertest(app)
       .post('/auth/verify-email')
       .send({ token });
 
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
   });
 });

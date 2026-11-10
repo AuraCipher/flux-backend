@@ -352,8 +352,8 @@ describe('POST /auth/change-password', () => {
     const user = await createUser();
     const { accessToken } = await loginAs(user.email);
 
-    // Exactly 128 chars, containing uppercase, lowercase, and digit.
-    const maxLength = 'Aa1b2c3d4e5f6g7h8i9j0'.repeat(6) + 'A1';
+    // Exactly 128 chars, containing uppercase, lowercase, digit, special.
+    const maxLength = 'Aa1b2c3d4e5f6g7h8i9j0'.repeat(6) + 'A!';
     expect(maxLength.length).toBe(128);
 
     const res = await supertest(app)

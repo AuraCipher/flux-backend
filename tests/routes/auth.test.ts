@@ -5,7 +5,7 @@ import { createApp } from '../../src/index.js';
 const app = createApp();
 
 // Password that passes the complexity rules: min 8 chars, uppercase, lowercase, digit
-const VALID_PASSWORD = 'Password123';
+const VALID_PASSWORD = 'Password123!';
 
 describe('POST /auth/signup', () => {
   const testEmail = `test-${Date.now()}@flux.test`;

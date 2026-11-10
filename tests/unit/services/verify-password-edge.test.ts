@@ -75,10 +75,10 @@ describe('Verify-email with password — edge cases', () => {
     expect(res.status).toBe(403);
   });
 
-  it('should verify without password (backward compatible)', async () => {
+  it('should reject missing password (password is required)', async () => {
     const { token } = await createUnverifiedUser();
     const res = await supertest(app).post('/auth/verify-email').send({ token });
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
   });
 });
