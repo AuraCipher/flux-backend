@@ -90,13 +90,19 @@ export async function updateProfile(
     updateData.avatarUrl = data.avatarUrl;
   }
 
-  // Handle username — special: history tracking + 7-day cooldown
+  // Handle username — special: history tracking + 7-day cooldown.
+  // Uniqueness is checked against ALL rows (no isDeleted filter): a
+  // soft-deleted account still occupies its username in the database
+  // (the unique index does not exclude it), so renaming onto one is a
+  // conflict — previously this slipped past the app check and surfaced
+  // as a raw unique-violation 500.
   if (data.username !== undefined && data.username !== user.username) {
-    // Check uniqueness
+    // Fast pre-checks outside the transaction: cheap reads for immediate
+    // 409/429 responses before any write starts.
     const existingUser = await db
-      .select()
+      .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.username, data.username), eq(users.isDeleted, false)))
+      .where(eq(users.username, data.username))
       .limit(1)
       .then((rows) => rows[0]);
 
@@ -129,13 +135,6 @@ export async function updateProfile(
       }
     }
 
-    // Record username change history
-    await db.insert(usernameChanges).values({
-      userId: user.id,
-      oldUsername: user.username,
-      newUsername: data.username,
-    });
-
     updateData.username = data.username;
   }
 
@@ -145,12 +144,70 @@ export async function updateProfile(
 
   updateData.updatedAt = new Date();
 
-  await db.update(users).set(updateData).where(eq(users.id, userId));
+  if (data.username !== undefined && data.username !== user.username) {
+    // Username change: the user update and the history insert must succeed
+    // or fail together — a half-applied change would leave a phantom
+    // history entry that also feeds the 7-day cooldown.
+    try {
+      await db.transaction(async (tx) => {
+        // Re-verify availability INSIDE the transaction: a concurrent
+        // rename that committed after the pre-check must still fail here
+        // (and the unique index is the final arbiter either way).
+        const [conflict] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.username, data.username!))
+          .limit(1);
+        if (conflict) {
+          throw new AppError('Username is already taken', 409, 'USERNAME_TAKEN');
+        }
+
+        await tx.update(users).set(updateData).where(eq(users.id, userId));
+
+        await tx.insert(usernameChanges).values({
+          userId: user.id,
+          oldUsername: user.username,
+          newUsername: data.username!,
+        });
+      });
+    } catch (err) {
+      // A rename that won the unique-index race between our re-check and
+      // the UPDATE surfaces as a raw 23505 (possibly wrapped by the ORM).
+      // Map it to the same domain conflict — never a generic 500.
+      if (isUsernameUniqueViolation(err)) {
+        throw new AppError('Username is already taken', 409, 'USERNAME_TAKEN');
+      }
+      throw err;
+    }
+  } else {
+    // Non-username updates are a single atomic statement already.
+    await db.update(users).set(updateData).where(eq(users.id, userId));
+  }
 
   const updatedUser = await getExistingUser(userId);
   logger.info({ userId, fields: Object.keys(updateData) }, 'Profile updated');
 
   return sanitizeUser(updatedUser);
+}
+
+/**
+ * Detects a PostgreSQL unique-constraint violation (SQLSTATE 23505) on the
+ * users.username unique index, walking the error/cause chain because
+ * drizzle-orm may wrap the original driver error in a DrizzleQueryError.
+ * An absent constraint name is accepted (some drivers omit it); a
+ * constraint name that clearly references a different column is not.
+ */
+function isUsernameUniqueViolation(err: unknown): boolean {
+  let cursor: unknown = err;
+  for (let depth = 0; cursor != null && depth < 5; depth++) {
+    const e = cursor as { code?: string; constraint?: string; cause?: unknown };
+    if (e.code === '23505') {
+      const constraint = (e.constraint ?? '').toLowerCase();
+      return constraint === '' || constraint.includes('username');
+    }
+    cursor = e.cause;
+  }
+  return false;
 }
 
 export async function changePassword(

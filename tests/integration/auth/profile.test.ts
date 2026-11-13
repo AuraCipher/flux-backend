@@ -5,6 +5,7 @@ import { db } from '../../../src/db/index.js';
 import { users, sessions, usernameChanges } from '../../../src/db/schema/index.js';
 import { eq, sql } from 'drizzle-orm';
 import { cryptoService } from '../../../src/services/crypto.service.js';
+import { updateProfile } from '../../../src/services/profile.service.js';
 import { resetLoginRateLimit } from '../../../src/middleware/rate-limiter/login-rate-limit.js';
 import type { Express } from 'express';
 
@@ -166,6 +167,133 @@ describe('PUT /auth/profile', () => {
     expect(res.body.code).toBe('USERNAME_TAKEN');
   });
 
+  it('should return 409 when renaming onto a soft-deleted account username', async () => {
+    const user1 = await createUser('user1@flux.test', 'user1');
+    const user2 = await createUser('user2@flux.test', 'deleteduser');
+
+    // Soft-delete user2 — its username stays occupied by the unique index.
+    await db
+      .update(users)
+      .set({ isDeleted: true, deletedAt: new Date() })
+      .where(eq(users.id, user2.id));
+
+    const { accessToken } = await loginAs(user1.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ username: 'deleteduser' });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('USERNAME_TAKEN');
+    expect(res.body.error).not.toMatch(/duplicate key|23505/i);
+
+    // user1 must be unchanged and no history row may exist.
+    const [after] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, user1.id));
+    expect(after.username).toBe('user1');
+    const history = await db
+      .select()
+      .from(usernameChanges)
+      .where(eq(usernameChanges.userId, user1.id));
+    expect(history.length).toBe(0);
+  });
+
+  it('maps a unique-constraint race to 409 USERNAME_TAKEN and rolls back the losing rename', async () => {
+    // Two users race to the same new username. Whichever loses must get a
+    // domain 409 (never a raw 500), keep its old username, and leave no
+    // history row behind — proving the transaction rolled back both the
+    // user update and the history insert mid-flight.
+    const user1 = await createUser('race1@flux.test', 'raceuser1');
+    const user2 = await createUser('race2@flux.test', 'raceuser2');
+
+    const [auth1, auth2] = await Promise.all([
+      loginAs(user1.email),
+      loginAs(user2.email),
+    ]);
+
+    const results = await Promise.all([
+      supertest(app)
+        .put('/auth/profile')
+        .set(authHeader(auth1.accessToken))
+        .send({ username: 'samerename' }),
+      supertest(app)
+        .put('/auth/profile')
+        .set(authHeader(auth2.accessToken))
+        .send({ username: 'samerename' }),
+    ]);
+
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 409]);
+
+    const winner = results.find((r) => r.status === 200)!;
+    const loser = results.find((r) => r.status === 409)!;
+    expect(winner.body.data.username).toBe('samerename');
+    expect(loser.body.code).toBe('USERNAME_TAKEN');
+    expect(loser.body.error).not.toMatch(/duplicate key|23505/i);
+
+    // Loser keeps its old username and has no phantom history entry:
+    // exactly two rows remain — the loser's original name and the winner's
+    // renamed row.
+    const rows = await db.select().from(users);
+    expect(rows.length).toBe(2);
+    const loserRow = rows.find(
+      (r) => r.username === 'raceuser1' || r.username === 'raceuser2',
+    );
+    expect(loserRow).toBeDefined();
+    const winnerRow = rows.find((r) => r.username === 'samerename');
+    expect(winnerRow).toBeDefined();
+    // The two rows are the two racing users (winner is one of them).
+    expect(
+      [user1.id, user2.id].sort().join(','),
+    ).toBe([loserRow!.id, winnerRow!.id].sort().join(','));
+
+    // Exactly one history row exists — the winner's.
+    const history = await db.select().from(usernameChanges);
+    expect(history.length).toBe(1);
+    expect(history[0].newUsername).toBe('samerename');
+    expect(history[0].userId).toBe(winnerRow!.id);
+  });
+
+  it('leaves no phantom history entry when the username update fails inside the transaction', async () => {
+    // Direct service-level call with a username longer than the DB column
+    // (varchar(30)) — the validator would reject it upstream, but the
+    // service must still fail atomically: the users UPDATE fails, the
+    // history INSERT (which comes after it inside the same transaction)
+    // must never land.
+    const user = await createUser('phantom@flux.test', 'phantomuser');
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ displayName: 'Phantom Check' });
+
+    expect(res.status).toBe(200);
+
+    // Now the atomicity probe: a 31-char username exceeds the DB column
+    // (varchar(30)) and would be rejected by the validator upstream, so it
+    // is invoked directly at service level. The users UPDATE fails inside
+    // the transaction — the history INSERT after it must never land.
+    await expect(
+      updateProfile(user.id, { username: 'a'.repeat(31) }),
+    ).rejects.toThrow();
+
+    const [after] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, user.id));
+    expect(after.username).toBe('phantomuser');
+
+    const history = await db
+      .select()
+      .from(usernameChanges)
+      .where(eq(usernameChanges.userId, user.id));
+    expect(history.length).toBe(0);
+  });
+
   it('should return 429 for username change within 7 days', async () => {
     const user = await createUser();
     const { accessToken } = await loginAs(user.email);
@@ -207,6 +335,116 @@ describe('PUT /auth/profile', () => {
       .put('/auth/profile')
       .set(authHeader(accessToken))
       .send({ username: 'invalid username!' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should return 400 for a username shorter than 3 characters', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ username: 'ab' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should return 400 for a username longer than 30 characters', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ username: 'a'.repeat(31) });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should accept a 30-character username at the limit', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ username: 'a'.repeat(30) });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.username).toBe('a'.repeat(30));
+  });
+
+  it('should return 400 for a display name longer than 50 characters', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ displayName: 'a'.repeat(51) });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should trim surrounding whitespace from the display name', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ displayName: '  Bob Builder  ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.displayName).toBe('Bob Builder');
+  });
+
+  it('should return 400 for a bio longer than 500 characters', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ bio: 'a'.repeat(501) });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('should accept an http:// avatar URL', async () => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ avatarUrl: 'http://example.com/avatar.png' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.avatarUrl).toBe('http://example.com/avatar.png');
+  });
+
+  it.each([
+    ['javascript:alert(1)', 'javascript scheme'],
+    ['data:image/png;base64,AAAA', 'data scheme'],
+    ['/relative/path.png', 'relative URL'],
+    ['ftp://example.com/avatar.png', 'ftp scheme'],
+    ['not a url at all', 'malformed URL'],
+  ])('should reject avatar URL: %s (%s)', async (badUrl) => {
+    const user = await createUser();
+    const { accessToken } = await loginAs(user.email);
+
+    const res = await supertest(app)
+      .put('/auth/profile')
+      .set(authHeader(accessToken))
+      .send({ avatarUrl: badUrl });
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION_ERROR');
