@@ -1,31 +1,22 @@
 import { z } from 'zod';
 
 import { newPasswordSchema } from './password.validator.js';
+import {
+  usernameField,
+  displayNameField,
+  bioField,
+  avatarUrlField,
+} from './profile-fields.js';
 
+// Profile update shares the exact field rules with signup — both build on
+// the schemas in profile-fields.ts (mirrored by mobile
+// lib/shared/profile_validation.dart). Do not inline field limits here;
+// edit profile-fields.ts so signup and profile stay aligned.
 export const updateProfileSchema = z.object({
-  displayName: z
-    .string()
-    .min(1, 'Display name cannot be empty')
-    .max(100, 'Display name must be under 100 characters')
-    .optional(),
-  username: z
-    .string()
-    .min(2, 'Username must be at least 2 characters')
-    .max(30, 'Username must be under 30 characters')
-    .regex(
-      /^[a-zA-Z0-9_]+$/,
-      'Username can only contain letters, numbers, and underscores',
-    )
-    .optional(),
-  bio: z
-    .string()
-    .max(500, 'Bio must be under 500 characters')
-    .optional(),
-  avatarUrl: z
-    .string()
-    .url('Avatar URL must be a valid URL')
-    .max(500, 'Avatar URL must be under 500 characters')
-    .optional(),
+  displayName: displayNameField.optional(),
+  username: usernameField.optional(),
+  bio: bioField.optional(),
+  avatarUrl: avatarUrlField.optional(),
 });
 
 export const changePasswordSchema = z.object({
