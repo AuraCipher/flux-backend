@@ -20,4 +20,12 @@ export const users = pgTable('users', {
   deletedAt: timestamp('deleted_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+
+  // Task 05 — profile editing fields.
+  // gender stores one of the approved option values ('female', 'male',
+  // 'non_binary', 'prefer_not_to_say') or NULL when the user never chose
+  // — nobody is forced to pick a value.
+  gender: varchar('gender', { length: 32 }),
+  // 'AI-generated profile' label the user opted into on their profile.
+  aiGeneratedProfile: boolean('ai_generated_profile').notNull().default(false),
 });

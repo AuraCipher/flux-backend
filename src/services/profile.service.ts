@@ -1,7 +1,14 @@
 import { db } from '../db/index.js';
-import { users, usernameChanges, sessions } from '../db/schema/index.js';
-import { eq, and, desc, gt } from 'drizzle-orm';
+import {
+  users,
+  usernameChanges,
+  sessions,
+  profileLinks,
+  profileBanners,
+} from '../db/schema/index.js';
+import { eq, and, desc, gt, asc } from 'drizzle-orm';
 import { cryptoService } from './crypto.service.js';
+import { config } from '../config/index.js';
 import {
   AppError,
   UnauthorizedError,
@@ -9,6 +16,12 @@ import {
 } from '../types/errors.js';
 import { logger } from '../lib/logger.js';
 import type { UserWithoutPassword } from './login.service.js';
+import type {
+  CreateLinkInput,
+  UpdateLinkInput,
+  CreateBannerInput,
+  UpdateBannerInput,
+} from '../validators/profile.validator.js';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -17,6 +30,86 @@ export interface UsernameChangeEntry {
   oldUsername: string;
   newUsername: string;
   changedAt: string;
+}
+
+export interface ProfileLink {
+  id: string;
+  title: string;
+  url: string;
+}
+
+export interface ProfileBanner {
+  id: string;
+  kind: string;
+  title: string;
+  url: string;
+}
+
+/**
+ * The authenticated profile response: the identity fields plus the Task 05
+ * editing data (gender, AI label, links, banners) and the canonical public
+ * share URL for the account (built from the configured frontend origin —
+ * the single source of truth for the web domain).
+ */
+export interface UserProfileResponse extends UserWithoutPassword {
+  gender: string | null;
+  aiGeneratedProfile: boolean;
+  links: ProfileLink[];
+  banners: ProfileBanner[];
+  profileUrl: string | null;
+}
+
+/**
+ * The shareable public profile: only information intended for sharing.
+ * Deliberately excludes email, ids, gender, the AI label and any
+ * authentication data.
+ */
+export interface PublicProfileResponse {
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  isVerified: boolean;
+  links: ProfileLink[];
+  banners: ProfileBanner[];
+}
+
+function sanitizeLink(row: typeof profileLinks.$inferSelect): ProfileLink {
+  return { id: row.id, title: row.title, url: row.url };
+}
+
+function sanitizeBanner(
+  row: typeof profileBanners.$inferSelect,
+): ProfileBanner {
+  return { id: row.id, kind: row.kind, title: row.title, url: row.url };
+}
+
+function buildProfileUrl(username: string): string | null {
+  const origin = config.frontendUrl?.trim();
+  if (!origin) return null;
+  return `${origin.replace(/\/+$/, '')}/u/${username}`;
+}
+
+/** Loads the Task 05 profile extras for a user (parallel cheap queries). */
+async function loadProfileExtras(
+  userId: string,
+): Promise<{ links: ProfileLink[]; banners: ProfileBanner[] }> {
+  const [links, banners] = await Promise.all([
+    db
+      .select()
+      .from(profileLinks)
+      .where(eq(profileLinks.userId, userId))
+      .orderBy(asc(profileLinks.createdAt)),
+    db
+      .select()
+      .from(profileBanners)
+      .where(eq(profileBanners.userId, userId))
+      .orderBy(asc(profileBanners.createdAt)),
+  ]);
+  return {
+    links: links.map(sanitizeLink),
+    banners: banners.map(sanitizeBanner),
+  };
 }
 
 async function getExistingUser(userId: string) {
@@ -48,14 +141,24 @@ function sanitizeUser(user: typeof users.$inferSelect): UserWithoutPassword {
   };
 }
 
-export async function getProfile(userId: string): Promise<UserWithoutPassword> {
+export async function getProfile(
+  userId: string,
+): Promise<UserProfileResponse> {
   const user = await getExistingUser(userId);
 
   if (user.isDeleted) {
     throw new AppError('User not found', 404, 'USER_NOT_FOUND');
   }
 
-  return sanitizeUser(user);
+  const extras = await loadProfileExtras(userId);
+  return {
+    ...sanitizeUser(user),
+    gender: user.gender ?? null,
+    aiGeneratedProfile: user.aiGeneratedProfile,
+    links: extras.links,
+    banners: extras.banners,
+    profileUrl: buildProfileUrl(user.username),
+  };
 }
 
 export async function updateProfile(
@@ -65,8 +168,10 @@ export async function updateProfile(
     username?: string;
     bio?: string;
     avatarUrl?: string;
+    gender?: string;
+    aiGeneratedProfile?: boolean;
   },
-): Promise<UserWithoutPassword> {
+): Promise<UserProfileResponse> {
   const user = await getExistingUser(userId);
 
   if (user.isDeleted) {
@@ -88,6 +193,16 @@ export async function updateProfile(
   // Handle avatarUrl
   if (data.avatarUrl !== undefined) {
     updateData.avatarUrl = data.avatarUrl;
+  }
+
+  // Task 05 — gender selection and the AI-generated-profile label. Omitted
+  // fields are untouched; gender is never forced (the UI offers an explicit
+  // 'prefer_not_to_say' option).
+  if (data.gender !== undefined) {
+    updateData.gender = data.gender;
+  }
+  if (data.aiGeneratedProfile !== undefined) {
+    updateData.aiGeneratedProfile = data.aiGeneratedProfile;
   }
 
   // Handle username — special: history tracking + 7-day cooldown.
@@ -139,7 +254,15 @@ export async function updateProfile(
   }
 
   if (Object.keys(updateData).length === 0) {
-    return sanitizeUser(user);
+    const extras = await loadProfileExtras(userId);
+    return {
+      ...sanitizeUser(user),
+      gender: user.gender ?? null,
+      aiGeneratedProfile: user.aiGeneratedProfile,
+      links: extras.links,
+      banners: extras.banners,
+      profileUrl: buildProfileUrl(user.username),
+    };
   }
 
   updateData.updatedAt = new Date();
@@ -187,7 +310,15 @@ export async function updateProfile(
   const updatedUser = await getExistingUser(userId);
   logger.info({ userId, fields: Object.keys(updateData) }, 'Profile updated');
 
-  return sanitizeUser(updatedUser);
+  const extras = await loadProfileExtras(userId);
+  return {
+    ...sanitizeUser(updatedUser),
+    gender: updatedUser.gender ?? null,
+    aiGeneratedProfile: updatedUser.aiGeneratedProfile,
+    links: extras.links,
+    banners: extras.banners,
+    profileUrl: buildProfileUrl(updatedUser.username),
+  };
 }
 
 /**
@@ -394,4 +525,169 @@ export async function getUsernameHistory(
     newUsername: c.newUsername,
     changedAt: c.changedAt.toISOString(),
   }));
+}
+
+// ─── Task 05 — profile links ────────────────────────────────────────────────
+
+/**
+ * Adds a link to the authenticated user's profile. Ownership is implicit:
+ * the row is always created under [userId].
+ */
+export async function createLink(
+  userId: string,
+  data: CreateLinkInput,
+): Promise<ProfileLink> {
+  const [row] = await db
+    .insert(profileLinks)
+    .values({ userId, title: data.title, url: data.url })
+    .returning();
+
+  logger.info({ userId, linkId: row.id }, 'Profile link created');
+  return sanitizeLink(row);
+}
+
+/**
+ * Updates one of the authenticated user's links. A link that does not exist
+ * OR belongs to another account is reported as 404 — never 403 — so the
+ * endpoint cannot be used to probe other accounts' data.
+ */
+export async function updateLink(
+  userId: string,
+  linkId: string,
+  data: UpdateLinkInput,
+): Promise<ProfileLink> {
+  const patch: Record<string, unknown> = {};
+  if (data.title !== undefined) patch.title = data.title;
+  if (data.url !== undefined) patch.url = data.url;
+
+  const [row] = await db
+    .update(profileLinks)
+    .set(patch)
+    .where(and(eq(profileLinks.id, linkId), eq(profileLinks.userId, userId)))
+    .returning();
+
+  if (!row) {
+    throw new AppError('Link not found', 404, 'LINK_NOT_FOUND');
+  }
+
+  logger.info({ userId, linkId }, 'Profile link updated');
+  return sanitizeLink(row);
+}
+
+/** Removes one of the authenticated user's links (404 when not owned). */
+export async function deleteLink(
+  userId: string,
+  linkId: string,
+): Promise<void> {
+  const rows = await db
+    .delete(profileLinks)
+    .where(and(eq(profileLinks.id, linkId), eq(profileLinks.userId, userId)))
+    .returning({ id: profileLinks.id });
+
+  if (rows.length === 0) {
+    throw new AppError('Link not found', 404, 'LINK_NOT_FOUND');
+  }
+
+  logger.info({ userId, linkId }, 'Profile link deleted');
+}
+
+// ─── Task 05 — profile banners ──────────────────────────────────────────────
+
+/** Adds a banner (music / profile / other) to the authenticated profile. */
+export async function createBanner(
+  userId: string,
+  data: CreateBannerInput,
+): Promise<ProfileBanner> {
+  const [row] = await db
+    .insert(profileBanners)
+    .values({
+      userId,
+      kind: data.kind,
+      title: data.title,
+      url: data.url,
+    })
+    .returning();
+
+  logger.info({ userId, bannerId: row.id }, 'Profile banner created');
+  return sanitizeBanner(row);
+}
+
+/** Updates one of the authenticated user's banners (404 when not owned). */
+export async function updateBanner(
+  userId: string,
+  bannerId: string,
+  data: UpdateBannerInput,
+): Promise<ProfileBanner> {
+  const patch: Record<string, unknown> = {};
+  if (data.kind !== undefined) patch.kind = data.kind;
+  if (data.title !== undefined) patch.title = data.title;
+  if (data.url !== undefined) patch.url = data.url;
+
+  const [row] = await db
+    .update(profileBanners)
+    .set(patch)
+    .where(
+      and(eq(profileBanners.id, bannerId), eq(profileBanners.userId, userId)),
+    )
+    .returning();
+
+  if (!row) {
+    throw new AppError('Banner not found', 404, 'BANNER_NOT_FOUND');
+  }
+
+  logger.info({ userId, bannerId }, 'Profile banner updated');
+  return sanitizeBanner(row);
+}
+
+/** Removes one of the authenticated user's banners (404 when not owned). */
+export async function deleteBanner(
+  userId: string,
+  bannerId: string,
+): Promise<void> {
+  const rows = await db
+    .delete(profileBanners)
+    .where(
+      and(eq(profileBanners.id, bannerId), eq(profileBanners.userId, userId)),
+    )
+    .returning({ id: profileBanners.id });
+
+  if (rows.length === 0) {
+    throw new AppError('Banner not found', 404, 'BANNER_NOT_FOUND');
+  }
+
+  logger.info({ userId, bannerId }, 'Profile banner deleted');
+}
+
+// ─── Task 05 — public profile (shareable, no auth) ──────────────────────────
+
+/**
+ * Looks up a shareable public profile by username. Returns only the fields
+ * intended for sharing (identity + curated links/banners) — never email,
+ * ids, gender, the AI label or any authentication data. Soft-deleted
+ * accounts are indistinguishable from missing ones.
+ */
+export async function getPublicProfile(
+  username: string,
+): Promise<PublicProfileResponse> {
+  const user = await db
+    .select()
+    .from(users)
+    .where(eq(users.username, username))
+    .limit(1)
+    .then((rows) => rows[0]);
+
+  if (!user || user.isDeleted) {
+    throw new AppError('Profile not found', 404, 'PROFILE_NOT_FOUND');
+  }
+
+  const extras = await loadProfileExtras(user.id);
+  return {
+    username: user.username,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
+    bio: user.bio ?? null,
+    isVerified: user.isVerified,
+    links: extras.links,
+    banners: extras.banners,
+  };
 }
